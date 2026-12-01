@@ -23,8 +23,11 @@ package me.lucko.spark.common.util.config;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Function;
 
 public enum RuntimeConfiguration implements Configuration {
+
     SYSTEM_PROPERTIES {
         @Override
         public String getString(String path, String def) {
@@ -35,11 +38,32 @@ public enum RuntimeConfiguration implements Configuration {
     ENVIRONMENT_VARIABLES {
         @Override
         public String getString(String path, String def) {
-            String name = "SPARK_" + path.replace(".", "_").replace("-", "_").toUpperCase();
-            String value = System.getenv(name);
-            return value != null ? value : def;
+            return getEnvironmentVariable(path, def, System::getenv);
         }
     };
+
+    public static final Configuration INSTANCE = Configuration.combining(
+            SYSTEM_PROPERTIES,
+            ENVIRONMENT_VARIABLES
+    );
+
+    static String getEnvironmentVariable(String path, String def, Function<String, String> getenv) {
+        String snakeCaseName = "SPARK_" + path
+                .replaceAll("([A-Z])([A-Z][a-z])", "$1_$2")
+                .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+                .replace(".", "_")
+                .replace("-", "_")
+                .toUpperCase(Locale.ROOT);
+
+        String value = getenv.apply(snakeCaseName);
+        if (value != null) {
+            return value;
+        }
+
+        String legacyName = "SPARK_" + path.replace(".", "_").replace("-", "_").toUpperCase();
+        value = getenv.apply(legacyName);
+        return value != null ? value : def;
+    }
 
     @Override
     public boolean getBoolean(String path, boolean def) {

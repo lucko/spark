@@ -98,14 +98,19 @@ public class SparkPlatform {
         this.plugin = plugin;
         SparkStaticLogger.setLogger(plugin);
 
-        this.temporaryFiles = new TemporaryFiles(this.plugin.getPlatformInfo().getType() == PlatformInfo.Type.CLIENT
-                ? this.plugin.getPluginDirectory().resolve("tmp-client")
-                : this.plugin.getPluginDirectory().resolve("tmp")
-        );
         this.configuration = Configuration.combining(
                 RuntimeConfiguration.SYSTEM_PROPERTIES,
                 RuntimeConfiguration.ENVIRONMENT_VARIABLES,
                 new FileConfiguration(this.plugin.getPluginDirectory().resolve("config.json"))
+        );
+
+        this.temporaryFiles = new TemporaryFiles(
+                this.configuration.getBoolean("useOsTmpDir", false)
+                        ? null
+                        : (this.plugin.getPlatformInfo().getType() == PlatformInfo.Type.CLIENT
+                            ? this.plugin.getPluginDirectory().resolve("tmp-client")
+                            : this.plugin.getPluginDirectory().resolve("tmp")
+                        )
         );
 
         this.viewerUrl = this.configuration.getString("viewerUrl", "https://spark.lucko.me/");

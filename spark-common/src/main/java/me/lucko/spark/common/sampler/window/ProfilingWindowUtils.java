@@ -22,6 +22,7 @@ package me.lucko.spark.common.sampler.window;
 
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
 import me.lucko.spark.common.util.TimeUtil;
+import me.lucko.spark.common.util.config.RuntimeConfiguration;
 
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntPredicate;
@@ -40,7 +41,7 @@ public enum ProfilingWindowUtils {
      * The number of windows to record in continuous profiling before data is dropped.
      * (60 windows * 1 minute = 1 hour of profiling data)
      */
-    public static final int HISTORY_SIZE = Integer.getInteger("spark.continuousProfilingHistorySize", 60);
+    public static final int HISTORY_SIZE = RuntimeConfiguration.INSTANCE.getInteger("continuousProfilingHistorySize", 60);
 
     /**
      * The number of milliseconds to offset the profiling window by.

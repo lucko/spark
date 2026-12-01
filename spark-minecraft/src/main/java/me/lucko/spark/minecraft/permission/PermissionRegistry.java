@@ -31,10 +31,10 @@ import java.util.function.Consumer;
  *
  * <p>Both platforms require permissions to be registered at startup before they can be used.</p>
  *
- * @param <NT> node type - always {@code PermissionNode<?>}
- * @param <BNT> boolean node type - always {@code PermissionNode<Boolean>}
+ * @param <PN> PermissionNode type - always {@code PermissionNode<?>}
+ * @param <PNB> boolean PermissionNode type - always {@code PermissionNode<Boolean>}
  */
-public abstract class PermissionRegistry<NT, BNT> {
+public abstract class PermissionRegistry<PN, PNB extends PN> {
 
     // TODO: add unit test to ensure this is kept in sync with the commands
     private static final List<String> PERMISSIONS = List.of(
@@ -50,38 +50,38 @@ public abstract class PermissionRegistry<NT, BNT> {
             "activity"
     );
 
-    private final Map<String, BNT> registeredPermissions;
+    private final Map<String, PNB> registeredPermissions;
 
-    public PermissionRegistry(Map<String, NT> alreadyRegistered, Consumer<BNT> registerNode) {
-        ImmutableMap.Builder<String, BNT> builder = ImmutableMap.builder();
+    public PermissionRegistry(Map<String, PN> alreadyRegistered, Consumer<PNB> registerNode) {
+        ImmutableMap.Builder<String, PNB> builder = ImmutableMap.builder();
 
         for (String permission : PERMISSIONS) {
             String permissionString = "spark." + permission;
 
             // there's a weird bug where it seems that the event to initialize can be called twice, causing an
             // IllegalArgumentException to be thrown the second time the register node callback is called.
-            NT existing = alreadyRegistered.get(permissionString);
+            PN existing = alreadyRegistered.get(permissionString);
             if (existing != null) {
                 //noinspection unchecked
-                builder.put(permissionString, (BNT) existing);
+                builder.put(permissionString, (PNB) existing);
                 continue;
             }
 
-            BNT node = createNode(permission);
+            PNB node = createNode(permission);
             registerNode.accept(node);
             builder.put(permissionString, node);
         }
         this.registeredPermissions = builder.build();
     }
 
-    protected abstract BNT createNode(String permission);
+    protected abstract PNB createNode(String permission);
 
-    public BNT getPermissionNode(String permission) {
+    public PNB getPermissionNode(String permission) {
         if (permission.equals("spark")) {
             permission = "spark.all";
         }
 
-        BNT permissionNode = this.registeredPermissions.get(permission);
+        PNB permissionNode = this.registeredPermissions.get(permission);
         if (permissionNode == null) {
             throw new IllegalStateException("spark permission not registered: " + permission);
         }

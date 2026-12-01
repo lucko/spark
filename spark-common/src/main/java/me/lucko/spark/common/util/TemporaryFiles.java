@@ -58,15 +58,11 @@ public final class TemporaryFiles {
     }
 
     private final Path tmpDirectory;
-    private final Set<Path> files = Collections.synchronizedSet(new HashSet<>());
+    private final Set<Path> files;
 
     public TemporaryFiles(Path tmpDirectory) {
-        boolean useOsTmpDir = Boolean.parseBoolean(System.getProperty("spark.useOsTmpDir", "false"));
-        if (useOsTmpDir) {
-            this.tmpDirectory = null;
-        } else {
-            this.tmpDirectory = init(tmpDirectory);
-        }
+        this.tmpDirectory = init(tmpDirectory);
+        this.files = Collections.synchronizedSet(new HashSet<>());
     }
 
     public Path create(String prefix, String suffix) throws IOException {
@@ -101,6 +97,10 @@ public final class TemporaryFiles {
     }
 
     private static Path init(Path tmpDirectory) {
+        if (tmpDirectory == null) {
+            return null;
+        }
+
         try {
             Files.createDirectories(tmpDirectory);
             Path readmePath = tmpDirectory.resolve("about.txt");
