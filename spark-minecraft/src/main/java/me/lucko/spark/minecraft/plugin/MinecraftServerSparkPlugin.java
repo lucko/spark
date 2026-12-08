@@ -31,8 +31,7 @@ import me.lucko.spark.common.sampler.ThreadDumper;
 import me.lucko.spark.minecraft.MinecraftPlayerPingProvider;
 import me.lucko.spark.minecraft.MinecraftServerConfigProvider;
 import me.lucko.spark.minecraft.SparkMinecraftMod;
-import me.lucko.spark.minecraft.command.ClientCommand;
-import me.lucko.spark.minecraft.command.ServerCommand;
+import me.lucko.spark.minecraft.command.CommandWithSuggestions;
 import me.lucko.spark.minecraft.sender.MinecraftServerCommandSender;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.ServerPlayerSuggestionContext;
@@ -44,7 +43,7 @@ import net.minecraft.world.entity.Entity;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
-public abstract class MinecraftServerSparkPlugin<M extends SparkMinecraftMod> extends MinecraftSparkPlugin<M> implements ServerCommand {
+public abstract class MinecraftServerSparkPlugin<M extends SparkMinecraftMod> extends MinecraftSparkPlugin<M> implements CommandWithSuggestions<CommandSourceStack> {
 
     protected final MinecraftServer server;
     private final ThreadDumper gameThreadDumper;
@@ -69,19 +68,24 @@ public abstract class MinecraftServerSparkPlugin<M extends SparkMinecraftMod> ex
     }
 
     @Override
-    public CompletableFuture<Suggestions> generate(MinecraftServer server, CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) throws CommandSyntaxException {
+    public CompletableFuture<Suggestions> getSuggestions(CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) throws CommandSyntaxException {
         String[] args = processArgs(context, true, "/spark", "spark");
         if (args == null) {
             return Suggestions.empty();
         }
 
-        SuggestionContext source = context.getSource();
-        if (!(source instanceof ServerPlayerSuggestionContext playerContext)) {
-            return Suggestions.empty();
-        }
+        return generateSuggestions(createCommandSender(context.getSource()), args, builder);
+    }
 
-        CommandSourceStack commandSourceStack = ((ServerPlayer) playerContext.entity()).createCommandSourceStack();
-        return generateSuggestions(createCommandSender(commandSourceStack), args, builder);
+    @Override
+    public CommandSourceStack convertSuggestionContextToCommandSource(SuggestionContext source) {
+        if (source instanceof ServerPlayerSuggestionContext playerContext) {
+            Entity entity = playerContext.entity();
+            if (entity instanceof ServerPlayer serverPlayer) {
+                return serverPlayer.createCommandSourceStack();
+            }
+        }
+        return null;
     }
 
     @Override

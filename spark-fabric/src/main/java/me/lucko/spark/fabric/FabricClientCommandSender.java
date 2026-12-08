@@ -26,7 +26,6 @@ import me.lucko.spark.common.command.sender.AbstractCommandSender;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
-import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.ComponentSerialization;
 
@@ -35,10 +34,6 @@ import java.util.UUID;
 public class FabricClientCommandSender extends AbstractCommandSender<FabricClientCommandSource> {
     public FabricClientCommandSender(FabricClientCommandSource commandSource) {
         super(commandSource);
-    }
-
-    public FabricClientCommandSender(SuggestionContext commandSource) {
-        this((FabricClientCommandSource) commandSource);
     }
 
     @Override

@@ -28,7 +28,7 @@ import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.sampler.source.SourceMetadata;
 import me.lucko.spark.common.tick.TickHook;
 import me.lucko.spark.common.tick.TickReporter;
-import me.lucko.spark.minecraft.command.CommandUtil;
+import me.lucko.spark.minecraft.command.CommandWithSuggestions;
 import me.lucko.spark.minecraft.plugin.MinecraftClientSparkPlugin;
 import me.lucko.spark.minecraft.sender.MinecraftClientCommandSender;
 import me.lucko.spark.neoforge.NeoForgeClassSourceLookup;
@@ -38,7 +38,10 @@ import me.lucko.spark.neoforge.NeoForgeTickHook;
 import me.lucko.spark.neoforge.NeoForgeTickReporter;
 import me.lucko.spark.neoforge.NeoForgeWorldInfoProvider;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientSuggestionContext;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
@@ -50,7 +53,7 @@ import net.neoforged.neoforgespi.language.IModInfo;
 import java.util.Collection;
 import java.util.stream.Stream;
 
-public class NeoForgeClientSparkPlugin extends MinecraftClientSparkPlugin<NeoForgeSparkMod, CommandSourceStack> {
+public class NeoForgeClientSparkPlugin extends MinecraftClientSparkPlugin<NeoForgeSparkMod, CommandSourceStack> implements ServerOnlyCustomSuggestion {
 
     public static void init(NeoForgeSparkMod mod, FMLClientSetupEvent event) {
         NeoForgeClientSparkPlugin plugin = new NeoForgeClientSparkPlugin(mod, Minecraft.getInstance());
@@ -76,8 +79,16 @@ public class NeoForgeClientSparkPlugin extends MinecraftClientSparkPlugin<NeoFor
 
     @Override
     public void registerToCommandDispatcher(CommandDispatcher<CommandSourceStack> dispatcher, String... aliases) {
-        // TODO: figure out how to do client-side command suggestions with NeoForge
-        CommandUtil.registerCommand(dispatcher, this, null, aliases);
+        // TODO: update when NeoForge supports suggestion provider for client commands
+        CommandWithSuggestions.registerCommand(dispatcher, this, null, aliases);
+    }
+
+    @Override
+    public CommandSourceStack convertSuggestionContextToCommandSource(SuggestionContext source) {
+        if (source instanceof ClientSuggestionContext) {
+            return ClientCommandHandler.getSource();
+        }
+        return null;
     }
 
     @Override

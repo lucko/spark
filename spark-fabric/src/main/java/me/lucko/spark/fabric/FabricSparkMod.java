@@ -24,8 +24,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import me.lucko.spark.fabric.plugin.FabricClientSparkPlugin;
 import me.lucko.spark.fabric.plugin.FabricServerSparkPlugin;
 import me.lucko.spark.minecraft.SparkMinecraftMod;
-import me.lucko.spark.minecraft.command.ClientCommand;
-import me.lucko.spark.minecraft.command.ServerCommand;
+import me.lucko.spark.minecraft.command.CommandWithSuggestions;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -84,7 +83,7 @@ public class FabricSparkMod implements ModInitializer, SparkMinecraftMod {
     public void onServerCommandRegister(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext ctx, CommandSelection env) {
         // CommandRegistrationCallback.EVENT is called before the server is started (ServerLifecycleEvents.SERVER_STARTING),
         // so we register a delegating command here that will delegate to the active server plugin when the server is started.
-        ServerCommand command = ServerCommand.forwardingTo(() -> this.activeServerPlugin);
+        CommandWithSuggestions<CommandSourceStack> command = new CommandWithSuggestions.ForwardingServer(() -> this.activeServerPlugin);
         command.registerToCommandDispatcher(dispatcher, "spark");
     }
 

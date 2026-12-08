@@ -37,12 +37,15 @@ import me.lucko.spark.neoforge.NeoForgeTickHook;
 import me.lucko.spark.neoforge.NeoForgeTickReporter;
 import me.lucko.spark.neoforge.NeoForgeWorldInfoProvider;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.common.command.CommandSourceSuggestionContext;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
 import net.neoforged.neoforgespi.language.IModInfo;
 
+import java.lang.reflect.Field;
 import java.util.Collection;
 
 public class NeoForgeServerSparkPlugin extends MinecraftServerSparkPlugin<NeoForgeSparkMod> {
@@ -68,6 +71,20 @@ public class NeoForgeServerSparkPlugin extends MinecraftServerSparkPlugin<NeoFor
     @Override
     protected MinecraftServerCommandSender createCommandSender(CommandSourceStack source) {
         return new NeoForgeServerCommandSender(source, this);
+    }
+
+    @Override
+    public CommandSourceStack convertSuggestionContextToCommandSource(SuggestionContext source) {
+        if (source instanceof CommandSourceSuggestionContext suggestionContext) {
+            try {
+                Field commandSourceStackField = CommandSourceSuggestionContext.class.getDeclaredField("commandSourceStack");
+                commandSourceStackField.setAccessible(true);
+                return (CommandSourceStack) commandSourceStackField.get(suggestionContext);
+            } catch (ReflectiveOperationException e) {
+                // ignore
+            }
+        }
+        return super.convertSuggestionContextToCommandSource(source);
     }
 
     @Override
