@@ -75,7 +75,7 @@ public class CommandManager implements AutoCloseable {
         this.modules = new ArrayList<>();
         this.modules.add(new SamplerModule());
         this.modules.add(new HealthModule());
-        if (platform.getTickHook() != null) {
+        if (platform != null && platform.getTickHook() != null) {
             this.modules.add(new TickMonitoringModule());
         }
         this.modules.add(new GcMonitoringModule());

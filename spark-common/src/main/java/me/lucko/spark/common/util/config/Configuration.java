@@ -20,6 +20,8 @@
 
 package me.lucko.spark.common.util.config;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 public interface Configuration {
@@ -28,9 +30,13 @@ public interface Configuration {
         return new CombinedConfiguration(configurations);
     }
 
-    void load();
+    default void load() {
 
-    void save();
+    }
+
+    default void save() {
+
+    }
 
     String getString(String path, String def);
 
@@ -51,4 +57,69 @@ public interface Configuration {
     boolean contains(String path);
 
     void remove(String path);
+
+    /**
+     * Extension of {@link Configuration} which provides default implementations for read-only configurations.
+     */
+    interface ReadOnly extends Configuration {
+
+        @Override
+        default void setString(String path, String value) {
+
+        }
+
+        @Override
+        default void setBoolean(String path, boolean value) {
+
+        }
+
+        @Override
+        default void setInteger(String path, int value) {
+
+        }
+
+        @Override
+        default void setStringList(String path, List<String> value) {
+
+        }
+
+        @Override
+        default void remove(String path) {
+
+        }
+    }
+
+    /**
+     * Extension of {@link Configuration} which provides default implementations for string-based configurations.
+     */
+    interface StringBased extends Configuration {
+
+        @Override
+        default boolean getBoolean(String path, boolean def) {
+            return Boolean.parseBoolean(getString(path, Boolean.toString(def)));
+        }
+
+        @Override
+        default int getInteger(String path, int def) {
+            try {
+                return Integer.parseInt(getString(path, Integer.toString(def)));
+            } catch (NumberFormatException e) {
+                return def;
+            }
+        }
+
+        @Override
+        default List<String> getStringList(String path) {
+            String value = getString(path, "");
+            if (value.isEmpty()) {
+                return Collections.emptyList();
+            }
+            return Arrays.asList(value.split(","));
+        }
+
+        @Override
+        default boolean contains(String path) {
+            return getString(path, null) != null;
+        }
+    }
 }

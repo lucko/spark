@@ -20,65 +20,20 @@
 
 package me.lucko.spark.common.util.config;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class FileConfiguration implements Configuration {
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-
-    private final Path file;
-    private JsonObject root;
-
-    public FileConfiguration(Path file) {
-        this.file = file;
-        load();
-    }
-
-    @Override
-    public void load() {
-        JsonObject root = null;
-        if (Files.exists(this.file)) {
-            try (BufferedReader reader = Files.newBufferedReader(this.file, StandardCharsets.UTF_8)) {
-                root = GSON.fromJson(reader, JsonObject.class);
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
-        if (root == null) {
-            root = new JsonObject();
-            root.addProperty("_header", "spark configuration file - https://spark.lucko.me/docs/Configuration");
-        }
-        this.root = root;
-    }
-
-    @Override
-    public void save() {
-        try {
-            Files.createDirectories(this.file.getParent());
-        } catch (IOException e) {
-            // ignore
-        }
-
-        try (BufferedWriter writer = Files.newBufferedWriter(this.file, StandardCharsets.UTF_8)) {
-            GSON.toJson(this.root, writer);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
+/**
+ * A simple in-memory configuration implementation backed by a {@link JsonObject}.
+ */
+public class JsonConfiguration implements Configuration {
+    protected JsonObject root = new JsonObject();
 
     @Override
     public String getString(String path, String def) {

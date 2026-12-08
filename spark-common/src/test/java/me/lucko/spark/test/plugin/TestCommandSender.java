@@ -25,11 +25,19 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.ansi.ANSIComponentSerializer;
 
 import java.util.UUID;
+import java.util.function.Predicate;
 
-public enum TestCommandSender implements CommandSender {
-    INSTANCE;
+public class TestCommandSender implements CommandSender {
 
-    private final UUID uniqueId = new UUID(0, 0);
+    private static final UUID UNIQUE_ID = new UUID(0, 0);
+
+    public static final TestCommandSender INSTANCE = new TestCommandSender(permission -> true);
+
+    private final Predicate<String> permissionChecker;
+
+    public TestCommandSender(Predicate<String> permissionChecker) {
+        this.permissionChecker = permissionChecker;
+    }
 
     @Override
     public String getName() {
@@ -38,7 +46,7 @@ public enum TestCommandSender implements CommandSender {
 
     @Override
     public UUID getUniqueId() {
-        return this.uniqueId;
+        return UNIQUE_ID;
     }
 
     @Override
@@ -48,6 +56,6 @@ public enum TestCommandSender implements CommandSender {
 
     @Override
     public boolean hasPermission(String permission) {
-        return true;
+        return this.permissionChecker.test(permission);
     }
 }

@@ -43,6 +43,7 @@ public abstract class PermissionRegistry<PN, PNB extends PN> {
             "tps",
             "ping",
             "health",
+            "tickmonitor",
             "gc",
             "gcmonitor",
             "heapsummary",

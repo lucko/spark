@@ -49,7 +49,7 @@ import me.lucko.spark.common.util.TemporaryFiles;
 import me.lucko.spark.common.util.TimeUtil;
 import me.lucko.spark.common.util.classfinder.ClassFinder;
 import me.lucko.spark.common.util.config.Configuration;
-import me.lucko.spark.common.util.config.FileConfiguration;
+import me.lucko.spark.common.util.config.JsonFileConfiguration;
 import me.lucko.spark.common.util.config.RuntimeConfiguration;
 import me.lucko.spark.common.util.log.SparkStaticLogger;
 import me.lucko.spark.common.ws.TrustedKeyStore;
@@ -101,7 +101,7 @@ public class SparkPlatform {
         this.configuration = Configuration.combining(
                 RuntimeConfiguration.SYSTEM_PROPERTIES,
                 RuntimeConfiguration.ENVIRONMENT_VARIABLES,
-                new FileConfiguration(this.plugin.getPluginDirectory().resolve("config.json"))
+                new JsonFileConfiguration(this.plugin.getPluginDirectory().resolve("config.json"))
         );
 
         this.temporaryFiles = new TemporaryFiles(

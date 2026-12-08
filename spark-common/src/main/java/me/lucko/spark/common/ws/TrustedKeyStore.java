@@ -46,7 +46,7 @@ public class TrustedKeyStore {
     private final CompletableFuture<KeyPair> localKeyPair;
     /** A set of remote public keys to trust */
     private final Set<PublicKey> remoteTrustedKeys;
-    /** A mpa of pending remote public keys */
+    /** A map of pending remote public keys */
     private final Map<String, PublicKey> remotePendingKeys = new HashMap<>();
 
     public TrustedKeyStore(Configuration configuration) {
@@ -134,6 +134,7 @@ public class TrustedKeyStore {
                 .collect(Collectors.toList());
 
         this.configuration.setStringList(TRUSTED_KEYS_OPTION, encodedKeys);
+        this.configuration.save();
     }
 
 }
