@@ -23,7 +23,7 @@ package me.lucko.spark.forge;
 import me.lucko.spark.forge.plugin.ForgeClientSparkPlugin;
 import me.lucko.spark.forge.plugin.ForgeServerSparkPlugin;
 import me.lucko.spark.minecraft.SparkMinecraftMod;
-import me.lucko.spark.minecraft.command.CommandWithSuggestions;
+import me.lucko.spark.minecraft.command.ClientCommand;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
@@ -81,7 +81,7 @@ public class ForgeSparkMod implements SparkMinecraftMod {
     public void onServerCommandRegister(RegisterCommandsEvent e) {
         // RegisterCommandsEvent is called before the server is started (ServerAboutToStartEvent),
         // so we register a delegating command here that will delegate to the active server plugin when the server is started.
-        CommandWithSuggestions<CommandSourceStack> command = CommandWithSuggestions.forwardingTo(() -> this.activeServerPlugin);
+        ClientCommand<CommandSourceStack> command = ClientCommand.serverForwardingTo(() -> this.activeServerPlugin);
         command.registerToCommandDispatcher(e.getDispatcher(), "spark");
     }
 

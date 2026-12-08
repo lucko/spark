@@ -20,6 +20,7 @@
 
 package me.lucko.spark.neoforge.plugin;
 
+import com.mojang.brigadier.CommandDispatcher;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
@@ -27,6 +28,7 @@ import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.sampler.source.SourceMetadata;
 import me.lucko.spark.common.tick.TickHook;
 import me.lucko.spark.common.tick.TickReporter;
+import me.lucko.spark.minecraft.command.CommandUtil;
 import me.lucko.spark.minecraft.plugin.MinecraftClientSparkPlugin;
 import me.lucko.spark.minecraft.sender.MinecraftClientCommandSender;
 import me.lucko.spark.neoforge.NeoForgeClassSourceLookup;
@@ -70,6 +72,12 @@ public class NeoForgeClientSparkPlugin extends MinecraftClientSparkPlugin<NeoFor
     @SubscribeEvent
     public void onCommandRegister(RegisterClientCommandsEvent e) {
         registerToCommandDispatcher(e.getDispatcher(), "sparkc", "sparkclient");
+    }
+
+    @Override
+    public void registerToCommandDispatcher(CommandDispatcher<CommandSourceStack> dispatcher, String... aliases) {
+        // TODO: figure out how to do client-side command suggestions with NeoForge
+        CommandUtil.registerCommand(dispatcher, this, null, aliases);
     }
 
     @Override

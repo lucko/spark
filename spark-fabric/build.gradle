@@ -29,7 +29,7 @@ configurations {
 
 dependencies {
     // https://modmuss50.me/fabric.html
-    minecraft 'com.mojang:minecraft:26.3'
+    minecraft 'com.mojang:minecraft:26.4'
     implementation 'net.fabricmc:fabric-loader:0.18.4'
 
     Set<String> apiModules = [
@@ -40,10 +40,10 @@ dependencies {
 
     // Add each module as a dependency
     apiModules.forEach {
-        implementation(fabricApi.module(it, '0.161.0+26.3'))
+        implementation(fabricApi.module(it, '0.169.2+26.4'))
     }
 
-    jarInJar 'me.lucko:fabric-permissions-api:0.7.0'
+    jarInJar 'me.lucko:fabric-permissions-api:0.7.2'
     implementation 'eu.pb4:placeholder-api:3.0.0-beta.2+26.1'
 
     shade(project(':spark-common')) {

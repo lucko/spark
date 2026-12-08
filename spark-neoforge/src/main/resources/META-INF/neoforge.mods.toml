@@ -15,6 +15,6 @@ file="META-INF/accesstransformer.cfg"
 [[dependencies.spark]]
 modId = "neoforge"
 mandatory=true
-versionRange = "[20,)"
+versionRange = "[26,)"
 ordering = "NONE"
 side = "BOTH"

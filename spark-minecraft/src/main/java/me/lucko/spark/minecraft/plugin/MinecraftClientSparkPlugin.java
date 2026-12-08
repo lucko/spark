@@ -28,13 +28,13 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.sampler.ThreadDumper;
 import me.lucko.spark.minecraft.SparkMinecraftMod;
-import me.lucko.spark.minecraft.command.CommandWithSuggestions;
+import me.lucko.spark.minecraft.command.ClientCommand;
 import net.minecraft.client.Minecraft;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-public abstract class MinecraftClientSparkPlugin<M extends SparkMinecraftMod, CS> extends MinecraftSparkPlugin<M> implements CommandWithSuggestions<CS> {
+public abstract class MinecraftClientSparkPlugin<M extends SparkMinecraftMod, CS> extends MinecraftSparkPlugin<M> implements ClientCommand<CS> {
 
     protected final Minecraft minecraft;
     private final ThreadDumper.GameThread gameThreadDumper;

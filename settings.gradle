@@ -28,7 +28,7 @@ include (
         'spark-bungeecord',
         'spark-common',
         'spark-fabric',
-        'spark-forge',
+       // 'spark-forge',
         'spark-minecraft',
         'spark-neoforge',
         'spark-paper',

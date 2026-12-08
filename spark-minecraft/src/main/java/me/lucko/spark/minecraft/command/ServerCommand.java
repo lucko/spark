@@ -22,7 +22,6 @@ package me.lucko.spark.minecraft.command;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -31,20 +30,24 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.LiteralCommandNode;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.server.MinecraftServer;
 
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 /**
- * Combines {@link Command} and {@link SuggestionProvider} into a single interface.
- *
- * @param <S> the type of the command source
+ * A command that runs on the server side.
  */
-public interface CommandWithSuggestions<S> extends Command<S>, SuggestionProvider<S> {
+public interface ServerCommand extends Command<CommandSourceStack>, ServerOnlyCustomSuggestion {
 
-    static <S> CommandWithSuggestions<S> forwardingTo(Supplier<CommandWithSuggestions<S>> supplier) {
-        return new Forwarding<>(supplier);
+    static ServerCommand forwardingTo(Supplier<ServerCommand> supplier) {
+        return new Forwarding(supplier);
     }
 
     /**
@@ -53,49 +56,32 @@ public interface CommandWithSuggestions<S> extends Command<S>, SuggestionProvide
      * @param dispatcher the command dispatcher
      * @param aliases the command aliases
      */
-    default void registerToCommandDispatcher(CommandDispatcher<S> dispatcher, String... aliases) {
-        if (aliases.length == 0) {
-            return;
-        }
-
-        String mainName = aliases[0];
-        LiteralArgumentBuilder<S> literal = LiteralArgumentBuilder.<S>literal(mainName)
-                .executes(this)
-                .then(RequiredArgumentBuilder.<S, String>argument("args", StringArgumentType.greedyString())
-                        .suggests(this)
-                        .executes(this)
-                );
-
-        LiteralCommandNode<S> node = dispatcher.register(literal);
-        for (int i = 1; i < aliases.length; i++) {
-            dispatcher.register(LiteralArgumentBuilder.<S>literal(aliases[i]).redirect(node));
-        }
+    default void registerToCommandDispatcher(CommandDispatcher<CommandSourceStack> dispatcher, String... aliases) {
+        CommandUtil.registerCommand(dispatcher, this, SuggestionProviders.serverOnly(this), aliases);
     }
 
     /**
-     * An implementation of {@link CommandWithSuggestions} which forwards to another command.
-     *
-     * @param <S> the type of the command source
+     * An implementation of {@link ServerCommand} which forwards to another command.
      */
-    final class Forwarding<S> implements CommandWithSuggestions<S> {
-        private final Supplier<CommandWithSuggestions<S>> delegateSupplier;
+    final class Forwarding implements ServerCommand {
+        private final Supplier<ServerCommand> delegateSupplier;
 
-        public Forwarding(Supplier<CommandWithSuggestions<S>> delegateSupplier) {
+        public Forwarding(Supplier<ServerCommand> delegateSupplier) {
             this.delegateSupplier = delegateSupplier;
         }
 
-        private CommandWithSuggestions<S> delegate() {
+        private ServerCommand delegate() {
             return Objects.requireNonNull(this.delegateSupplier.get(), "delegate supplier returned null");
         }
 
         @Override
-        public int run(CommandContext<S> context) throws CommandSyntaxException {
+        public int run(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
             return delegate().run(context);
         }
 
         @Override
-        public CompletableFuture<Suggestions> getSuggestions(CommandContext<S> context, SuggestionsBuilder builder) throws CommandSyntaxException {
-            return delegate().getSuggestions(context, builder);
+        public CompletableFuture<Suggestions> generate(MinecraftServer server, CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) throws CommandSyntaxException {
+            return delegate().generate(server, context, builder);
         }
     }
 
