@@ -24,7 +24,7 @@ repositories {
 }
 
 dependencies {
-    implementation minecraft.dependency('net.minecraftforge:forge:26.3-66.0.9')
+    implementation minecraft.dependency('net.minecraftforge:forge:26.4-67.0.0')
     annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.1'
     shade(project(':spark-common')) {
         // use the java11+ bytesocks client instead

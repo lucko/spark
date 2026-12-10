@@ -24,6 +24,7 @@ import com.google.common.collect.ImmutableMap;
 import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
 
 import java.util.Map;
 
@@ -36,8 +37,13 @@ public class MinecraftPlayerPingProvider implements PlayerPingProvider {
 
     @Override
     public Map<String, Integer> poll() {
+        PlayerList playerList = this.server.getPlayerList();
+        if (playerList == null) {
+            return ImmutableMap.of();
+        }
+
         ImmutableMap.Builder<String, Integer> builder = ImmutableMap.builder();
-        for (ServerPlayer player : this.server.getPlayerList().getPlayers()) {
+        for (ServerPlayer player : playerList.getPlayers()) {
             builder.put(player.getGameProfile().name(), player.connection.latency());
         }
         return builder.build();

@@ -81,7 +81,7 @@ public class ForgeSparkMod implements SparkMinecraftMod {
     public void onServerCommandRegister(RegisterCommandsEvent e) {
         // RegisterCommandsEvent is called before the server is started (ServerAboutToStartEvent),
         // so we register a delegating command here that will delegate to the active server plugin when the server is started.
-        CommandWithSuggestions<CommandSourceStack> command = CommandWithSuggestions.serverForwardingTo(() -> this.activeServerPlugin);
+        CommandWithSuggestions<CommandSourceStack> command = new CommandWithSuggestions.ForwardingServer(() -> this.activeServerPlugin);
         command.registerToCommandDispatcher(e.getDispatcher(), "spark");
     }
 

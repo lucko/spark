@@ -12,6 +12,6 @@ description="${pluginDescription}"
 [[dependencies.spark]]
     modId="forge"
     mandatory=true
-    versionRange="[34,)"
+    versionRange="[67,)"
     ordering="NONE"
     side="BOTH"
