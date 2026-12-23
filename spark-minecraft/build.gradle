@@ -13,7 +13,7 @@ repositories {
 }
 
 dependencies {
-    minecraft 'com.mojang:minecraft:26.4'
+    minecraft 'com.mojang:minecraft:26.4.1'
 
     implementation(project(':spark-common')) {
         // use the java11+ bytesocks client instead

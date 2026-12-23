@@ -22,6 +22,7 @@ package me.lucko.spark.neoforge;
 
 import me.lucko.spark.minecraft.permission.PermissionRegistry;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permission;
 import net.minecraft.server.permissions.PermissionLevel;
 import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
@@ -33,17 +34,20 @@ import java.util.stream.Collectors;
 
 public class NeoForgePermissionRegistry extends PermissionRegistry<PermissionNode<?>, PermissionNode<Boolean>> {
     private static final Permission PERMISSION_LEVEL_OWNERS = new Permission.HasCommandLevel(PermissionLevel.OWNERS);
-    private static final PermissionNode.PermissionResolver<Boolean> DEFAULT_PERMISSION_VALUE = (player, playerUniqueId, context) -> {
-        if (player == null) {
+    private static final PermissionNode.PermissionResolver<Boolean> DEFAULT_PERMISSION_VALUE = (target, playerUniqueId, context) -> {
+        if (target == null) {
             return false;
         }
 
-        MinecraftServer server = player.level().getServer();
-        if (server != null && server.isSingleplayerOwner(player.nameAndId())) {
-            return true;
+        ServerPlayer player = target.player();
+        if (player != null) {
+            MinecraftServer server = player.level().getServer();
+            if (server != null && server.isSingleplayerOwner(player.nameAndId())) {
+                return true;
+            }
         }
 
-        return player.permissions().hasPermission(PERMISSION_LEVEL_OWNERS);
+        return target.permissions().hasPermission(PERMISSION_LEVEL_OWNERS);
     };
 
     public NeoForgePermissionRegistry(PermissionGatherEvent.Nodes event) {

@@ -15,7 +15,7 @@ java {
 }
 
 neoForge {
-    version = "26.4.0.0-beta"
+    version = "26.4.1.5-beta"
     validateAccessTransformers = true
 
     runs {
