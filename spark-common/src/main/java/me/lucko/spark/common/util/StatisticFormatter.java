@@ -147,7 +147,7 @@ public enum StatisticFormatter {
         double used = usage.getUsed();
         double collectionUsed = used;
         if (collectionUsage != null) {
-            collectionUsed = collectionUsage.getUsed();
+            collectionUsed = Math.min(used, collectionUsage.getUsed());
         }
         double committed = usage.getCommitted();
         double max = usage.getMax();
