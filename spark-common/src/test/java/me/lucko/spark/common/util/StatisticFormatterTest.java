@@ -33,7 +33,10 @@ public class StatisticFormatterTest {
     @Test
     public void testMemoryPoolUsageBelowLastCollection() {
         TextComponent diagram = StatisticFormatter.generateMemoryPoolDiagram(
-                new MemoryUsage(-1, 20, 100, 100), new MemoryUsage(-1, 80, 100, 100), 10);
+                new MemoryUsage(-1, 20, 100, 100),
+                new MemoryUsage(-1, 80, 100, 100),
+                10
+        );
 
         assertEquals("┃┃╻╻╻╻╻╻╻╻", content((TextComponent) diagram.children().get(1)));
     }
@@ -41,7 +44,10 @@ public class StatisticFormatterTest {
     @Test
     public void testMemoryPoolUsageAboveLastCollection() {
         TextComponent diagram = StatisticFormatter.generateMemoryPoolDiagram(
-                new MemoryUsage(-1, 80, 100, 100), new MemoryUsage(-1, 20, 100, 100), 10);
+                new MemoryUsage(-1, 80, 100, 100),
+                new MemoryUsage(-1, 20, 100, 100),
+                10
+        );
 
         TextComponent bar = (TextComponent) diagram.children().get(1);
         assertEquals("┃┃┃┃┃┃┃┃╻╻", content(bar));
