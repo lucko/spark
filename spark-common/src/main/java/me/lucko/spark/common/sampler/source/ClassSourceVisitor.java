@@ -22,17 +22,16 @@ package me.lucko.spark.common.sampler.source;
 
 import me.lucko.spark.common.sampler.node.StackTraceNode;
 import me.lucko.spark.common.sampler.node.ThreadNode;
+import me.lucko.spark.common.sampler.node.exporter.SamplerProtoDictionary;
 import me.lucko.spark.common.util.classfinder.ClassFinder;
 import me.lucko.spark.proto.SparkSamplerProtos;
 
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Queue;
-import java.util.function.Function;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 /**
  * A visitor which scans the {@link StackTraceNode}s (contained in {@link ThreadNode}s)
@@ -49,7 +48,7 @@ public interface ClassSourceVisitor {
 
     void visit(ThreadNode node);
 
-    void exportToProto(SparkSamplerProtos.SamplerData.Builder proto);
+    SparkSamplerProtos.SourceMap exportToProto(SamplerProtoDictionary dictionary);
 
     enum NoOp implements ClassSourceVisitor {
         INSTANCE;
@@ -60,8 +59,8 @@ public interface ClassSourceVisitor {
         }
 
         @Override
-        public void exportToProto(SparkSamplerProtos.SamplerData.Builder proto) {
-
+        public SparkSamplerProtos.SourceMap exportToProto(SamplerProtoDictionary dictionary) {
+            return null;
         }
     }
 
@@ -69,9 +68,9 @@ public interface ClassSourceVisitor {
         private final ClassSourceLookup lookup;
         private final ClassFinder classFinder;
 
-        private final SourcesMap<String> classSources = new SourcesMap<>(Function.identity());
-        private final SourcesMap<ClassSourceLookup.MethodCall> methodSources = new SourcesMap<>(ClassSourceLookup.MethodCall::toString);
-        private final SourcesMap<ClassSourceLookup.MethodCallByLine> lineSources = new SourcesMap<>(ClassSourceLookup.MethodCallByLine::toString);
+        private final SourcesMap<String> classSources = new SourcesMap<>();
+        private final SourcesMap<ClassSourceLookup.MethodCall> methodSources = new SourcesMap<>();
+        private final SourcesMap<ClassSourceLookup.MethodCallByLine> lineSources = new SourcesMap<>();
 
         Impl(ClassSourceLookup lookup, ClassFinder classFinder) {
             this.lookup = lookup;
@@ -105,6 +104,7 @@ public interface ClassSourceVisitor {
             if (node.getMethodDescription() != null) {
                 ClassSourceLookup.MethodCall methodCall = new ClassSourceLookup.MethodCall(node.getClassName(), node.getMethodName(), node.getMethodDescription());
                 this.methodSources.computeIfAbsent(methodCall, this.lookup::identify);
+
             } else if (node.getLineNumber() != StackTraceNode.NULL_LINE_NUMBER) {
                 ClassSourceLookup.MethodCallByLine methodCall = new ClassSourceLookup.MethodCallByLine(node.getClassName(), node.getMethodName(), node.getLineNumber());
                 this.lineSources.computeIfAbsent(methodCall, this.lookup::identify);
@@ -112,29 +112,24 @@ public interface ClassSourceVisitor {
         }
 
         @Override
-        public void exportToProto(SparkSamplerProtos.SamplerData.Builder proto) {
-            if (this.classSources.hasMappings()) {
-                proto.putAllClassSources(this.classSources.export());
-            }
-
-            if (this.methodSources.hasMappings()) {
-                proto.putAllMethodSources(this.methodSources.export());
-            }
-
-            if (this.lineSources.hasMappings()) {
-                proto.putAllLineSources(this.lineSources.export());
-            }
+        public SparkSamplerProtos.SourceMap exportToProto(SamplerProtoDictionary dictionary) {
+            SparkSamplerProtos.SourceMap.Builder builder = SparkSamplerProtos.SourceMap.newBuilder();
+            this.classSources.forEach((className, source) ->
+                    builder.addClasses(dictionary.buildClassSourceEntry(source, className))
+            );
+            this.methodSources.forEach((methodCall, source) ->
+                    builder.addMethodCalls(dictionary.buildMethodCallEntry(source, methodCall.getClassName(), methodCall.getMethodName(), methodCall.getMethodDescriptor()))
+            );
+            this.lineSources.forEach((methodCall, source) ->
+                    builder.addMethodCallsByLine(dictionary.buildMethodCallByLineEntry(source, methodCall.getClassName(), methodCall.getLineNumber()))
+            );
+            return builder.build();
         }
     }
 
     final class SourcesMap<T> {
         // <key> --> identifier (plugin name)
         private final Map<T, String> map = new HashMap<>();
-        private final Function<? super T, String> keyToStringFunction;
-
-        private SourcesMap(Function<? super T, String> keyToStringFunction) {
-            this.keyToStringFunction = keyToStringFunction;
-        }
 
         public void computeIfAbsent(T key, ComputeFunction<T> function) {
             if (!this.map.containsKey(key)) {
@@ -146,22 +141,12 @@ public interface ClassSourceVisitor {
             }
         }
 
-        public boolean hasMappings() {
-            this.map.values().removeIf(Objects::isNull);
-            return !this.map.isEmpty();
-        }
-
-        @SuppressWarnings("unchecked")
-        public Map<String, String> export() {
-            this.map.values().removeIf(Objects::isNull);
-            if (this.keyToStringFunction.equals(Function.identity())) {
-                return (Map<String, String>) this.map;
-            } else {
-                return this.map.entrySet().stream().collect(Collectors.toMap(
-                        e -> this.keyToStringFunction.apply(e.getKey()),
-                        Map.Entry::getValue
-                ));
-            }
+        public void forEach(BiConsumer<T, String> consumer) {
+            this.map.forEach((key, value) -> {
+                if (value != null) {
+                    consumer.accept(key, value);
+                }
+            });
         }
 
         @FunctionalInterface

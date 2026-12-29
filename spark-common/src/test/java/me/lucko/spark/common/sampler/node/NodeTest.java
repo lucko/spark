@@ -27,6 +27,7 @@ import me.lucko.spark.common.sampler.async.AsyncNodeExporter;
 import me.lucko.spark.common.sampler.async.AsyncStackTraceElement;
 import me.lucko.spark.common.sampler.java.JavaNodeExporter;
 import me.lucko.spark.common.sampler.java.MergeStrategy;
+import me.lucko.spark.common.sampler.node.exporter.SamplerProtoDictionary;
 import me.lucko.spark.common.sampler.window.ProtoTimeEncoder;
 import me.lucko.spark.common.util.MethodDisambiguator;
 import me.lucko.spark.proto.SparkSamplerProtos;
@@ -103,56 +104,42 @@ public class NodeTest {
         threadNode.log(STACK_TRACE_DESCRIBER, STACK_1, TimeUnit.SECONDS.toMicros(1), WINDOW + 1);
         threadNode.log(STACK_TRACE_DESCRIBER, STACK_2, TimeUnit.SECONDS.toMicros(1), WINDOW + 1);
 
+        SamplerProtoDictionary dictionary = new SamplerProtoDictionary();
         ProtoTimeEncoder timeEncoder = new ProtoTimeEncoder(SamplerMode.EXECUTION.valueTransformer(), ImmutableList.of(threadNode));
         int[] keys = timeEncoder.getKeys();
         assertArrayEquals(new int[]{WINDOW, WINDOW + 1}, keys);
 
-        SparkSamplerProtos.ThreadNode proto = new AsyncNodeExporter(timeEncoder).export(threadNode);
+        SparkSamplerProtos.ThreadNode proto = new AsyncNodeExporter(dictionary, timeEncoder).export(threadNode);
 
         SparkSamplerProtos.ThreadNode expected = SparkSamplerProtos.ThreadNode.newBuilder()
                 .setName("Test Thread")
                 .addTimes(1000)
                 .addTimes(2000)
-                .addChildren(SparkSamplerProtos.StackTraceNode.newBuilder()
-                        .setClassName("test.Bar")
-                        .setMethodDesc("()V")
-                        .setMethodName("example")
+                .addStackTraceNodes(dictionary.buildStackTraceNode("test.Bar", "example", "()V")
                         .addTimes(0)
                         .addTimes(1000)
                 )
-                .addChildren(SparkSamplerProtos.StackTraceNode.newBuilder()
-                        .setClassName("test.Bar")
-                        .setMethodDesc("()V")
-                        .setMethodName("run")
+                .addStackTraceNodes(dictionary.buildStackTraceNode("test.Bar", "run", "()V")
                         .addTimes(0)
                         .addTimes(1000)
-                        .addChildrenRefs(0)
+                        .addChildrenIds(0)
                 )
-                .addChildren(SparkSamplerProtos.StackTraceNode.newBuilder()
-                        .setClassName("test.Foo")
-                        .setMethodDesc("()V")
-                        .setMethodName("example")
+                .addStackTraceNodes(dictionary.buildStackTraceNode("test.Foo", "example", "()V")
                         .addTimes(1000)
                         .addTimes(1000)
                 )
-                .addChildren(SparkSamplerProtos.StackTraceNode.newBuilder()
-                        .setClassName("test.Foo")
-                        .setMethodDesc("()V")
-                        .setMethodName("run")
+                .addStackTraceNodes(dictionary.buildStackTraceNode("test.Foo", "run", "()V")
                         .addTimes(1000)
                         .addTimes(1000)
-                        .addChildrenRefs(2)
+                        .addChildrenIds(2)
                 )
-                .addChildren(SparkSamplerProtos.StackTraceNode.newBuilder()
-                        .setClassName("java.lang.Thread")
-                        .setMethodDesc("()V")
-                        .setMethodName("run")
+                .addStackTraceNodes(dictionary.buildStackTraceNode("java.lang.Thread", "run", "()V")
                         .addTimes(1000)
                         .addTimes(2000)
-                        .addChildrenRefs(1)
-                        .addChildrenRefs(3)
+                        .addChildrenIds(1)
+                        .addChildrenIds(3)
                 )
-                .addChildrenRefs(4)
+                .addChildrenIds(4)
                 .build();
 
         assertEquals(expected, proto);
@@ -176,8 +163,10 @@ public class NodeTest {
         threadNode.log(describer, new StackTraceElement[]{target1, caller, root}, TimeUnit.SECONDS.toMicros(1), WINDOW);
         threadNode.log(describer, new StackTraceElement[]{target2, caller, root}, TimeUnit.SECONDS.toMicros(1), WINDOW);
 
+        SamplerProtoDictionary dictionary = new SamplerProtoDictionary();
         ProtoTimeEncoder timeEncoder = new ProtoTimeEncoder(SamplerMode.EXECUTION.valueTransformer(), ImmutableList.of(threadNode));
         JavaNodeExporter exporter = new JavaNodeExporter(
+                dictionary,
                 timeEncoder,
                 MergeStrategy.SAME_METHOD,
                 new MethodDisambiguator(className -> null)
@@ -187,10 +176,10 @@ public class NodeTest {
         SparkSamplerProtos.ThreadNode second = exporter.export(threadNode);
 
         assertEquals(first, second);
-        assertEquals(3, first.getChildrenCount());
+        assertEquals(3, first.getStackTraceNodesCount());
 
-        SparkSamplerProtos.StackTraceNode exportedTarget = first.getChildrenList().stream()
-                .filter(node -> node.getClassName().equals("test.Target"))
+        SparkSamplerProtos.StackTraceNode exportedTarget = first.getStackTraceNodesList().stream()
+                .filter(node -> node.getClassNameId() == dictionary.classNameId("test.Target"))
                 .findFirst()
                 .orElseThrow(AssertionError::new);
         assertEquals(2000, exportedTarget.getTimes(0));

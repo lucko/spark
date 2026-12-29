@@ -26,6 +26,8 @@ import java.util.List;
 /**
  * List builder that returns the index of the inserted element.
  *
+ * <p>Similar to {@link IndexedSetBuilder} but allows duplicates.</p>
+ *
  * @param <T> generic type
  */
 public class IndexedListBuilder<T> {

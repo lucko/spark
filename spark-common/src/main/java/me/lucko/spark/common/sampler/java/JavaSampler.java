@@ -192,7 +192,7 @@ public class JavaSampler extends AbstractSampler implements Runnable {
         writeMetadataToProto(proto, platform, exportProps.creator(), exportProps.comment(), this.dataAggregator);
 
         MethodDisambiguator methodDisambiguator = new MethodDisambiguator(platform.createClassFinder());
-        writeDataToProto(proto, this.dataAggregator, timeEncoder -> new JavaNodeExporter(timeEncoder, exportProps.mergeStrategy(), methodDisambiguator), exportProps.classSourceLookup().get(), platform::createClassFinder);
+        writeDataToProto(proto, this.dataAggregator, (dictionary, timeEncoder) -> new JavaNodeExporter(dictionary, timeEncoder, exportProps.mergeStrategy(), methodDisambiguator), exportProps.classSourceLookup().get(), platform::createClassFinder);
 
         return proto.build();
     }

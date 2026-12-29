@@ -29,14 +29,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 public class IndexedListBuilderTest {
 
     @Test
-    public void testIndexes() {
+    public void testBasic() {
         IndexedListBuilder<String> builder = new IndexedListBuilder<>();
 
         assertEquals(0, builder.add("a"));
         assertEquals(1, builder.add("b"));
         assertEquals(2, builder.add("c"));
+        assertEquals(3, builder.add("a"));
 
-        assertEquals(Arrays.asList("a", "b", "c"), builder.build());
+        assertEquals(Arrays.asList("a", "b", "c", "a"), builder.build());
     }
 
 }

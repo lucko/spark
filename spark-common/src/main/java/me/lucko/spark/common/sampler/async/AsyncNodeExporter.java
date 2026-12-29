@@ -22,6 +22,7 @@ package me.lucko.spark.common.sampler.async;
 
 import me.lucko.spark.common.sampler.node.StackTraceNode;
 import me.lucko.spark.common.sampler.node.exporter.AbstractNodeExporter;
+import me.lucko.spark.common.sampler.node.exporter.SamplerProtoDictionary;
 import me.lucko.spark.common.sampler.window.ProtoTimeEncoder;
 import me.lucko.spark.proto.SparkSamplerProtos;
 
@@ -31,15 +32,13 @@ import java.util.Collection;
  * Node exporter for the {@link AsyncSampler}.
  */
 public class AsyncNodeExporter extends AbstractNodeExporter {
-    public AsyncNodeExporter(ProtoTimeEncoder timeEncoder) {
-        super(timeEncoder);
+    public AsyncNodeExporter(SamplerProtoDictionary dictionary, ProtoTimeEncoder timeEncoder) {
+        super(dictionary, timeEncoder);
     }
 
     @Override
-    protected SparkSamplerProtos.StackTraceNode export(StackTraceNode stackTraceNode, Iterable<Integer> childrenRefs) {
-        SparkSamplerProtos.StackTraceNode.Builder proto = SparkSamplerProtos.StackTraceNode.newBuilder()
-                .setClassName(stackTraceNode.getClassName())
-                .setMethodName(stackTraceNode.getMethodName());
+    protected SparkSamplerProtos.StackTraceNode export(StackTraceNode stackTraceNode, Iterable<Integer> childrenIds) {
+        SparkSamplerProtos.StackTraceNode.Builder proto = this.dictionary.buildStackTraceNode(stackTraceNode.getClassName(), stackTraceNode.getMethodName());
 
         double[] times = stackTraceNode.encodeTimesForProto(this.timeEncoder);
         for (double time : times) {
@@ -48,10 +47,11 @@ public class AsyncNodeExporter extends AbstractNodeExporter {
 
         String methodDescription = stackTraceNode.getMethodDescription();
         if (methodDescription != null) {
-            proto.setMethodDesc(methodDescription);
+            proto.setHasMethodDescription(true);
+            proto.setMethodDescriptionId(this.dictionary.methodDescriptionId(methodDescription));
         }
 
-        proto.addAllChildrenRefs(childrenRefs);
+        proto.addAllChildrenIds(childrenIds);
 
         return proto.build();
     }
