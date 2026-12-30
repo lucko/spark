@@ -20,6 +20,7 @@
 
 package me.lucko.spark.common.platform.world;
 
+import me.lucko.spark.common.util.IndexedSetBuilder;
 import me.lucko.spark.proto.SparkProtos.WorldStatistics;
 import org.jetbrains.annotations.VisibleForTesting;
 
@@ -47,6 +48,7 @@ public class WorldStatisticsProvider {
             return null;
         }
 
+        IndexedSetBuilder<String> entityTypesDictionary = new IndexedSetBuilder<>();
         WorldStatistics.Builder stats = WorldStatistics.newBuilder();
 
         AtomicInteger combinedTotal = new AtomicInteger();
@@ -61,7 +63,7 @@ public class WorldStatisticsProvider {
             int total = 0;
 
             for (Region region : regions) {
-                builder.addRegions(regionToProto(region, combined));
+                builder.addRegions(regionToProto(region, combined, entityTypesDictionary));
                 total += region.getTotalEntities().get();
             }
 
@@ -72,7 +74,7 @@ public class WorldStatisticsProvider {
         });
 
         stats.setTotalEntities(combinedTotal.get());
-        combined.asMap().forEach((key, value) -> stats.putEntityCounts(key, value.get()));
+        combined.asMap().forEach((key, value) -> stats.putEntityTypeIdCounts(entityTypesDictionary.add(key), value.get()));
 
         WorldInfoProvider.GameRulesResult gameRules = this.provider.getGameRules();
         if (gameRules != null) {
@@ -95,19 +97,21 @@ public class WorldStatisticsProvider {
             ));
         }
 
+        stats.addAllEntityTypesDictionary(entityTypesDictionary.build());
+
         return stats.build();
     }
 
-    private static WorldStatistics.Region regionToProto(Region region, CountMap<String> combined) {
+    private static WorldStatistics.Region regionToProto(Region region, CountMap<String> combined, IndexedSetBuilder<String> entityTypesDictionary) {
         WorldStatistics.Region.Builder builder = WorldStatistics.Region.newBuilder();
         builder.setTotalEntities(region.getTotalEntities().get());
         for (ChunkInfo<?> chunk : region.getChunks()) {
-            builder.addChunks(chunkToProto(chunk, combined));
+            builder.addChunks(chunkToProto(chunk, combined, entityTypesDictionary));
         }
         return builder.build();
     }
 
-    private static <E> WorldStatistics.Chunk chunkToProto(ChunkInfo<E> chunk, CountMap<String> combined) {
+    private static <E> WorldStatistics.Chunk chunkToProto(ChunkInfo<E> chunk, CountMap<String> combined, IndexedSetBuilder<String> entityTypesDictionary) {
         WorldStatistics.Chunk.Builder builder = WorldStatistics.Chunk.newBuilder();
         builder.setX(chunk.getX());
         builder.setZ(chunk.getZ());
@@ -120,7 +124,7 @@ public class WorldStatisticsProvider {
                 name = "unknown[" + key.toString() + "]";
             }
 
-            builder.putEntityCounts(name, count);
+            builder.putEntityTypeIdCounts(entityTypesDictionary.add(name), count);
             combined.add(name, count);
         });
         return builder.build();

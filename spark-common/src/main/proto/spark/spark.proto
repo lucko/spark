@@ -155,10 +155,14 @@ message PlatformStatistics {
 
 message WorldStatistics {
   int32 total_entities = 1;
-  map<string, int32> entity_counts = 2;
   repeated World worlds = 3;
   repeated GameRule game_rules = 4;
   repeated DataPack data_packs = 5;
+  repeated string entity_types_dictionary = 6;
+  map<int32, int32> entity_type_id_counts = 7;
+
+  reserved 2;
+  reserved "entity_counts";
 
   message World {
     string name = 1;
@@ -175,7 +179,10 @@ message WorldStatistics {
     int32 x = 1;
     int32 z = 2;
     int32 total_entities = 3;
-    map<string, int32> entity_counts = 4;
+    map<int32, int32> entity_type_id_counts = 5;
+
+    reserved 4;
+    reserved "entity_counts";
   }
 
   message GameRule {
