@@ -22,6 +22,7 @@ package me.lucko.spark.common.sampler.java;
 
 import me.lucko.spark.common.sampler.node.StackTraceNode;
 import me.lucko.spark.common.sampler.node.exporter.AbstractNodeExporter;
+import me.lucko.spark.common.sampler.node.exporter.SamplerProtoDictionary;
 import me.lucko.spark.common.sampler.window.ProtoTimeEncoder;
 import me.lucko.spark.common.util.MethodDisambiguator;
 import me.lucko.spark.proto.SparkSamplerProtos;
@@ -38,16 +39,15 @@ public class JavaNodeExporter extends AbstractNodeExporter {
     private final MergeStrategy mergeStrategy;
     private final MethodDisambiguator methodDisambiguator;
 
-    public JavaNodeExporter(ProtoTimeEncoder timeEncoder, MergeStrategy mergeStrategy, MethodDisambiguator methodDisambiguator) {
-        super(timeEncoder);
+    public JavaNodeExporter(SamplerProtoDictionary dictionary, ProtoTimeEncoder timeEncoder, MergeStrategy mergeStrategy, MethodDisambiguator methodDisambiguator) {
+        super(dictionary, timeEncoder);
         this.mergeStrategy = mergeStrategy;
         this.methodDisambiguator = methodDisambiguator;
     }
 
-    protected SparkSamplerProtos.StackTraceNode export(StackTraceNode stackTraceNode, Iterable<Integer> childrenRefs) {
-        SparkSamplerProtos.StackTraceNode.Builder proto = SparkSamplerProtos.StackTraceNode.newBuilder()
-                .setClassName(stackTraceNode.getClassName())
-                .setMethodName(stackTraceNode.getMethodName());
+    @Override
+    protected SparkSamplerProtos.StackTraceNode export(StackTraceNode stackTraceNode, Iterable<Integer> childrenIds) {
+        SparkSamplerProtos.StackTraceNode.Builder proto = this.dictionary.buildStackTraceNode(stackTraceNode.getClassName(), stackTraceNode.getMethodName());
 
         double[] times = stackTraceNode.encodeTimesForProto(this.timeEncoder);
         for (double time : times) {
@@ -55,22 +55,25 @@ public class JavaNodeExporter extends AbstractNodeExporter {
         }
 
         int lineNumber = stackTraceNode.getLineNumber();
-        if (lineNumber >= 0) {
+        if (lineNumber > 0) {
             proto.setLineNumber(lineNumber);
         }
 
         if (this.mergeStrategy.separateParentCalls()) {
             int parentLineNumber = stackTraceNode.getParentLineNumber();
-            if (parentLineNumber >= 0) {
+            if (parentLineNumber > 0) {
                 proto.setParentLineNumber(parentLineNumber);
             }
         }
 
         this.methodDisambiguator.disambiguate(stackTraceNode)
                 .map(MethodDisambiguator.MethodDescription::getDescription)
-                .ifPresent(proto::setMethodDesc);
+                .ifPresent(description -> {
+                    proto.setHasMethodDescription(true);
+                    proto.setMethodDescriptionId(this.dictionary.methodDescriptionId(description));
+                });
 
-        proto.addAllChildrenRefs(childrenRefs);
+        proto.addAllChildrenIds(childrenIds);
 
         return proto.build();
     }

@@ -33,9 +33,11 @@ import java.util.LinkedList;
 import java.util.List;
 
 public abstract class AbstractNodeExporter implements NodeExporter {
+    protected final SamplerProtoDictionary dictionary;
     protected final ProtoTimeEncoder timeEncoder;
 
-    protected AbstractNodeExporter(ProtoTimeEncoder timeEncoder) {
+    protected AbstractNodeExporter(SamplerProtoDictionary dictionary, ProtoTimeEncoder timeEncoder) {
+        this.dictionary = dictionary;
         this.timeEncoder = timeEncoder;
     }
 
@@ -80,9 +82,9 @@ public abstract class AbstractNodeExporter implements NodeExporter {
         Deque<Node> stack = new ArrayDeque<>();
 
         // push the thread node's children to the stack
-        List<Integer> childrenRefs = new LinkedList<>();
+        List<Integer> childrenIds = new LinkedList<>();
         for (StackTraceNode child : exportChildren(threadNode.getChildren())) {
-            stack.push(new Node(child, childrenRefs));
+            stack.push(new Node(child, childrenIds));
         }
 
         Node node;
@@ -92,7 +94,7 @@ public abstract class AbstractNodeExporter implements NodeExporter {
             // on the first visit, just push this node's children and leave it on the stack
             if (node.firstVisit) {
                 for (StackTraceNode child : exportChildren(node.stackTraceNode.getChildren())) {
-                    stack.push(new Node(child, node.childrenRefs));
+                    stack.push(new Node(child, node.childrenIds));
                 }
                 node.firstVisit = false;
                 continue;
@@ -101,35 +103,35 @@ public abstract class AbstractNodeExporter implements NodeExporter {
             // convert StackTraceNode to a proto
             // - at this stage, we have already visited this node's children
             // - the refs for each child are stored in node.childrenRefs
-            SparkSamplerProtos.StackTraceNode childProto = this.export(node.stackTraceNode, node.childrenRefs);
+            SparkSamplerProtos.StackTraceNode childProto = this.export(node.stackTraceNode, node.childrenIds);
 
             // add the child proto to the nodes array, and record the ref in the parent
             int childIndex = nodesArray.add(childProto);
-            node.parentChildrenRefs.add(childIndex);
+            node.parentChildrenIds.add(childIndex);
 
             // pop from the stack
             stack.pop();
         }
 
-        proto.addAllChildrenRefs(childrenRefs);
-        proto.addAllChildren(nodesArray.build());
+        proto.addAllChildrenIds(childrenIds);
+        proto.addAllStackTraceNodes(nodesArray.build());
 
         return proto.build();
     }
 
-    protected abstract SparkSamplerProtos.StackTraceNode export(StackTraceNode stackTraceNode, Iterable<Integer> childrenRefs);
+    protected abstract SparkSamplerProtos.StackTraceNode export(StackTraceNode stackTraceNode, Iterable<Integer> childrenIds);
 
     protected abstract Collection<StackTraceNode> exportChildren(Collection<StackTraceNode> children);
 
     private static final class Node {
         private final StackTraceNode stackTraceNode;
         private boolean firstVisit = true;
-        private final List<Integer> childrenRefs = new LinkedList<>();
-        private final List<Integer> parentChildrenRefs;
+        private final List<Integer> childrenIds = new LinkedList<>();
+        private final List<Integer> parentChildrenIds;
 
-        private Node(StackTraceNode node, List<Integer> parentChildrenRefs) {
+        private Node(StackTraceNode node, List<Integer> parentChildrenIds) {
             this.stackTraceNode = node;
-            this.parentChildrenRefs = parentChildrenRefs;
+            this.parentChildrenIds = parentChildrenIds;
         }
     }
 

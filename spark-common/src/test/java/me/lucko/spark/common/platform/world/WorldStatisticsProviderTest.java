@@ -69,6 +69,23 @@ public class WorldStatisticsProviderTest {
     }
 
     @Test
+    public void testGroupIntoRegionsMerging() {
+        TestChunkInfo chunk1 = new TestChunkInfo(0, 0);
+        TestChunkInfo chunk2 = new TestChunkInfo(0, 1);
+        TestChunkInfo chunk3 = new TestChunkInfo(0, 3);
+        TestChunkInfo chunk4 = new TestChunkInfo(0, 4);
+        TestChunkInfo chunk5 = new TestChunkInfo(0, 2);
+
+        List<WorldStatisticsProvider.Region> regions = WorldStatisticsProvider.groupIntoRegions(ImmutableList.of(chunk1, chunk2, chunk3, chunk4, chunk5));
+
+        assertEquals(1, regions.size());
+
+        WorldStatisticsProvider.Region region1 = regions.get(0);
+        Set<ChunkInfo<?>> chunks1 = region1.getChunks();
+        assertEquals(5, chunks1.size());
+    }
+
+    @Test
     public void testGroupIntoRegionsMultipleRegions() {
         TestChunkInfo chunk1 = new TestChunkInfo(0, 0);
         TestChunkInfo chunk2 = new TestChunkInfo(0, 1);

@@ -27,6 +27,8 @@ import me.lucko.spark.common.platform.SparkMetadata;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.common.sampler.node.exporter.NodeExporter;
+import me.lucko.spark.common.sampler.node.exporter.NodeExporterFactory;
+import me.lucko.spark.common.sampler.node.exporter.SamplerProtoDictionary;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.sampler.source.ClassSourceVisitor;
 import me.lucko.spark.common.sampler.window.ProtoTimeEncoder;
@@ -36,6 +38,7 @@ import me.lucko.spark.common.util.classfinder.ClassFinder;
 import me.lucko.spark.common.ws.SamplerViewerSocket;
 import me.lucko.spark.common.ws.ViewerSocket;
 import me.lucko.spark.proto.SparkProtos;
+import me.lucko.spark.proto.SparkSamplerProtos;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerData;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerMetadata;
 
@@ -45,7 +48,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 
@@ -210,7 +212,9 @@ public abstract class AbstractSampler implements Sampler {
         proto.setMetadata(metadata);
     }
 
-    protected void writeDataToProto(SamplerData.Builder proto, DataAggregator dataAggregator, Function<ProtoTimeEncoder, NodeExporter> nodeExporterFunction, ClassSourceLookup classSourceLookup, Supplier<ClassFinder> classFinderSupplier) {
+    protected void writeDataToProto(SamplerData.Builder proto, DataAggregator dataAggregator, NodeExporterFactory nodeExporterFactory, ClassSourceLookup classSourceLookup, Supplier<ClassFinder> classFinderSupplier) {
+        SamplerProtoDictionary dictionary = new SamplerProtoDictionary();
+
         List<ThreadNode> data = dataAggregator.exportData();
         data.sort(Comparator.comparing(ThreadNode::getThreadLabel));
 
@@ -225,13 +229,18 @@ public abstract class AbstractSampler implements Sampler {
         this.windowStatisticsCollector.ensureHasStatisticsForAllWindows(timeWindows);
         proto.putAllTimeWindowStatistics(this.windowStatisticsCollector.export());
 
-        NodeExporter exporter = nodeExporterFunction.apply(timeEncoder);
+        NodeExporter exporter = nodeExporterFactory.create(dictionary, timeEncoder);
 
         for (ThreadNode entry : data) {
             proto.addThreads(exporter.export(entry));
             classSourceVisitor.visit(entry);
         }
 
-        classSourceVisitor.exportToProto(proto);
+        SparkSamplerProtos.SourceMap sourceMap = classSourceVisitor.exportToProto(dictionary);
+        if (sourceMap != null) {
+            proto.setSourceMap(sourceMap);
+        }
+
+        proto.setDictionary(dictionary.toProto());
     }
 }

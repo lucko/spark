@@ -40,7 +40,7 @@ import java.util.logging.Level;
 
 public class SparkMetadata {
 
-    private static final int DATA_VERSION = 2;
+    private static final int DATA_VERSION = 3;
 
     public static SparkMetadata gather(SparkPlatform platform, CommandSender.Data creator, Map<String, GarbageCollectorStatistics> initialGcStats) {
         PlatformMetadata platformMetadata = platform.getPlugin().getPlatformInfo().toData(platform.getPlugin().getVersion(), DATA_VERSION).toProto();

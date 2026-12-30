@@ -32,7 +32,7 @@ public final class StackTraceNode extends AbstractNode {
     /**
      * Magic number to denote "no present" line number for a node.
      */
-    public static final int NULL_LINE_NUMBER = -1;
+    public static final int NULL_LINE_NUMBER = 0;
 
     /** A description of the element */
     private final Description description;
