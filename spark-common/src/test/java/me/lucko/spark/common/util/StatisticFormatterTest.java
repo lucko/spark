@@ -25,7 +25,9 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.management.MemoryUsage;
 
+import static net.kyori.adventure.text.format.NamedTextColor.GREEN;
 import static net.kyori.adventure.text.format.NamedTextColor.RED;
+import static net.kyori.adventure.text.format.NamedTextColor.YELLOW;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class StatisticFormatterTest {
@@ -53,6 +55,27 @@ public class StatisticFormatterTest {
         assertEquals("┃┃┃┃┃┃┃┃╻╻", content(bar));
         assertEquals("┃┃", bar.content());
         assertEquals(RED, bar.children().get(0).color());
+    }
+
+    @Test
+    public void testFormatTpsAboveTarget() {
+        TextComponent tps = StatisticFormatter.formatTps(40.0, 20);
+        assertEquals("40.0", tps.content());
+        assertEquals(GREEN, tps.color());
+    }
+
+    @Test
+    public void testFormatTpsSlightlyAboveTarget() {
+        TextComponent tps = StatisticFormatter.formatTps(20.5, 20);
+        assertEquals("20.5", tps.content());
+        assertEquals(GREEN, tps.color());
+    }
+
+    @Test
+    public void testFormatTpsBelowTarget() {
+        TextComponent tps = StatisticFormatter.formatTps(17.0, 20);
+        assertEquals("17.0", tps.content());
+        assertEquals(YELLOW, tps.color());
     }
 
     private static String content(TextComponent diagram) {
