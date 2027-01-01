@@ -35,14 +35,17 @@ import java.util.logging.Level;
  * Async-friendly wrapper around {@link WorldInfoProvider}.
  */
 public class AsyncWorldInfoProvider {
-    private static final int TIMEOUT_SECONDS = 5;
+    private static final String TIMEOUT_OPTION = "worldStatisticsTimeoutSeconds";
+    private static final int DEFAULT_TIMEOUT_SECONDS = 5;
 
     private final SparkPlatform platform;
     private final WorldInfoProvider provider;
+    private final int timeoutSeconds;
 
     public AsyncWorldInfoProvider(SparkPlatform platform, WorldInfoProvider provider) {
         this.platform = platform;
         this.provider = provider == WorldInfoProvider.NO_OP ? null : provider;
+        this.timeoutSeconds = Math.max(1, platform.getConfiguration().getInteger(TIMEOUT_OPTION, DEFAULT_TIMEOUT_SECONDS));
     }
 
     private <T> CompletableFuture<T> async(Function<WorldInfoProvider, T> function) {
@@ -64,7 +67,7 @@ public class AsyncWorldInfoProvider {
         }
 
         try {
-            return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            return future.get(this.timeoutSeconds, TimeUnit.SECONDS);
         } catch (InterruptedException | ExecutionException e) {
             throw new RuntimeException(e);
         } catch (TimeoutException e) {
