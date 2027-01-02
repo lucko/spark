@@ -99,6 +99,11 @@ public class TestSparkPlugin implements SparkPlugin, AutoCloseable {
     }
 
     @Override
+    public void executeSync(Runnable task) {
+        EXECUTOR_SERVICE.execute(task);
+    }
+
+    @Override
     public void log(Level level, String msg) {
         LOGGER.log(level, msg);
     }
