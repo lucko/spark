@@ -23,11 +23,13 @@ package me.lucko.spark.common.platform.serverconfig;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import me.lucko.spark.common.platform.MetadataProvider;
 
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,7 +64,8 @@ public abstract class ServerConfigProvider implements MetadataProvider {
 
     @Override
     public final Map<String, JsonElement> get() {
-        ImmutableMap.Builder<String, JsonElement> builder = ImmutableMap.builder();
+        Map<String, JsonElement> entries = new LinkedHashMap<>();
+        Map<String, JsonObject> directoryGroups = new LinkedHashMap<>();
 
         this.files.forEach((path, parser) -> {
             try {
@@ -70,13 +73,22 @@ public abstract class ServerConfigProvider implements MetadataProvider {
                 if (json == null) {
                     return;
                 }
-                builder.put(path, json);
+
+                int slash = path.lastIndexOf('/');
+                if (slash > 0 && slash < path.length() - 1) {
+                    String directory = path.substring(0, slash + 1);
+                    String fileName = path.substring(slash + 1);
+                    directoryGroups.computeIfAbsent(directory, k -> new JsonObject()).add(fileName, json);
+                } else {
+                    entries.put(path, json);
+                }
             } catch (Exception e) {
                 e.printStackTrace();
             }
         });
 
-        return builder.build();
+        entries.putAll(directoryGroups);
+        return ImmutableMap.copyOf(entries);
     }
 
     protected static List<String> getSystemPropertyList(String property) {
