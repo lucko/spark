@@ -63,4 +63,15 @@ public class MethodDisambiguatorTest {
         assertNull(method);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "java.lang.String, isEmpty, isEmpty()Z", // class file version of the running JVM
+            "java.lang.constant.ClassDesc, displayName, displayName()Ljava/lang/String;", // sealed
+    })
+    public void testDisambiguateJdkClass(String className, String methodName, String expectedDesc) {
+        MethodDescription method = DISAMBIGUATOR.disambiguate(className, methodName, -1).orElse(null);
+        assertNotNull(method);
+        assertEquals(expectedDesc, method.toString());
+    }
+
 }

@@ -90,20 +90,20 @@ public final class MethodDisambiguator {
         final Map<Integer, MethodDescription> descriptionsByLine = new HashMap<>();
 
         ClassReader classReader = getClassReader(className);
-        classReader.accept(new ClassVisitor(Opcodes.ASM7) {
+        classReader.accept(new ClassVisitor(Opcodes.ASM9) {
             @Override
             public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
                 MethodDescription description = new MethodDescription(name, descriptor);
                 descriptionsByName.put(name, description);
 
-                return new MethodVisitor(Opcodes.ASM7) {
+                return new MethodVisitor(Opcodes.ASM9) {
                     @Override
                     public void visitLineNumber(int line, Label start) {
                         descriptionsByLine.put(line, description);
                     }
                 };
             }
-        }, Opcodes.ASM7);
+        }, 0);
 
         return new ComputedClass(descriptionsByName.build(), ImmutableMap.copyOf(descriptionsByLine));
     }
