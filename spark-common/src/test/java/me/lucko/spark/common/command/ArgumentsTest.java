@@ -23,10 +23,15 @@ package me.lucko.spark.common.command;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -132,6 +137,19 @@ public class ArgumentsTest {
 
         value = arguments.boolFlag("negative-test");
         assertFalse(value);
+    }
+
+    @Test
+    public void testChoiceFlag() {
+        List<TimeUnit> options = Arrays.asList(TimeUnit.SECONDS, TimeUnit.MINUTES);
+
+        Arguments arguments = new Arguments(Arrays.asList("--unit", "Minutes"), false);
+        assertEquals(TimeUnit.MINUTES, arguments.choiceFlag("unit", options, TimeUnit::name));
+        assertNull(arguments.choiceFlag("other", options, TimeUnit::name));
+
+        Arguments invalid = new Arguments(Arrays.asList("--unit", "hours"), false);
+        Arguments.ParseException e = assertThrows(Arguments.ParseException.class, () -> invalid.choiceFlag("unit", options, TimeUnit::name));
+        assertEquals("Invalid input for 'unit' argument. Please choose from: SECONDS, MINUTES", e.getMessage());
     }
 
 }

@@ -30,6 +30,7 @@ import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.platform.serverconfig.ServerConfigProvider;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 import me.lucko.spark.common.sampler.ThreadDumper;
+import me.lucko.spark.common.sampler.group.SpanSource;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.sampler.source.SourceMetadata;
 import me.lucko.spark.common.tick.TickHook;
@@ -134,6 +135,15 @@ public interface SparkPlugin extends Logger {
      * @return a new tick statistics instance
      */
     default TickStatistics createTickStatistics(Metrics metrics) {
+        return null;
+    }
+
+    /**
+     * Creates a span source for the platform.
+     *
+     * @return a new span source, or null
+     */
+    default SpanSource createSpanSource() {
         return null;
     }
 

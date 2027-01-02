@@ -26,6 +26,7 @@ import me.lucko.spark.common.sampler.AbstractSampler;
 import me.lucko.spark.common.sampler.SamplerMode;
 import me.lucko.spark.common.sampler.SamplerSettings;
 import me.lucko.spark.common.sampler.SamplerType;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
 import me.lucko.spark.common.sampler.window.ProfilingWindowUtils;
 import me.lucko.spark.common.tick.TickHook;
 import me.lucko.spark.common.util.SparkScheduledThreadPoolExecutor;
@@ -71,11 +72,11 @@ public class AsyncSampler extends AbstractSampler {
     private ScheduledFuture<?> socketStatisticsTask;
 
     public AsyncSampler(SparkPlatform platform, SamplerSettings settings, SampleCollector<?> collector) {
-        this(platform, settings, collector, new AsyncDataAggregator(settings.threadGrouper(), settings.ignoreSleeping()), false);
+        this(platform, settings, collector, new AsyncDataAggregator(settings.sampleGrouper(), settings.ignoreSleeping()), settings.sampleGrouper().requiresSampleTime());
     }
 
     public AsyncSampler(SparkPlatform platform, SamplerSettings settings, SampleCollector<?> collector, int tickLengthThreshold) {
-        this(platform, settings, collector, new TickedAsyncDataAggregator(settings.threadGrouper(), settings.ignoreSleeping(), platform.getTickReporter(), tickLengthThreshold), true);
+        this(platform, settings, collector, new TickedAsyncDataAggregator(settings.sampleGrouper(), settings.ignoreSleeping(), platform.getTickReporter(), tickLengthThreshold), true);
     }
 
     private AsyncSampler(SparkPlatform platform, SamplerSettings settings, SampleCollector<?> collector, AsyncDataAggregator dataAggregator, boolean forceNanoTime) {
@@ -104,7 +105,13 @@ public class AsyncSampler extends AbstractSampler {
 
         AsyncProfilerJob job = this.profilerAccess.startNewProfilerJob();
         job.init(this.platform, this.sampleCollector, this.threadDumper, window, this.background, this.forceNanoTime);
-        job.start();
+        this.sampleGrouper.start();
+        try {
+            job.start();
+        } catch (Throwable e) {
+            this.sampleGrouper.stop();
+            throw e;
+        }
         this.windowStatisticsCollector.recordWindowStartTime(window);
         this.currentJob = job;
 
@@ -137,6 +144,7 @@ public class AsyncSampler extends AbstractSampler {
                 } catch (Exception e) {
                     this.platform.getPlugin().log(Level.WARNING, "Failed to stop previous profiler job", e);
                 }
+                long previousJobEndTime = System.nanoTime();
 
                 // start a new job
                 int window = previousJob.getWindow() + 1;
@@ -155,6 +163,7 @@ public class AsyncSampler extends AbstractSampler {
 
                 // aggregate the output of the previous job
                 previousJob.aggregate(this.dataAggregator);
+                this.sampleGrouper.prune(previousJobEndTime);
 
                 // prune data older than the history size
                 IntPredicate predicate = ProfilingWindowUtils.keepHistoryBefore(window);
@@ -219,7 +228,11 @@ public class AsyncSampler extends AbstractSampler {
         super.stop(cancelled);
 
         synchronized (this.currentJobMutex) {
-            this.currentJob.stop();
+            try {
+                this.currentJob.stop();
+            } finally {
+                this.sampleGrouper.stop();
+            }
             if (!cancelled) {
                 this.windowStatisticsCollector.measureNow(this.currentJob.getWindow());
                 this.currentJob.aggregate(this.dataAggregator);
@@ -270,8 +283,9 @@ public class AsyncSampler extends AbstractSampler {
         if (exportProps.channelInfo() != null) {
             proto.setChannelInfo(exportProps.channelInfo());
         }
-        writeMetadataToProto(proto, platform, exportProps.creator(), exportProps.comment(), this.dataAggregator);
-        writeDataToProto(proto, this.dataAggregator, AsyncNodeExporter::new, exportProps.classSourceLookup().get(), platform::createClassFinder);
+        SampleGrouping sampleGrouping = exportProps.sampleGrouping() != null ? exportProps.sampleGrouping() : this.sampleGrouper.defaultSampleGrouping();
+        writeMetadataToProto(proto, platform, exportProps.creator(), exportProps.comment(), this.dataAggregator, sampleGrouping);
+        writeDataToProto(proto, this.dataAggregator, sampleGrouping, AsyncNodeExporter::new, exportProps.classSourceLookup().get(), platform::createClassFinder);
         return proto.build();
     }
 

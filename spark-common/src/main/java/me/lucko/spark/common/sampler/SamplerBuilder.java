@@ -24,6 +24,10 @@ import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.sampler.async.AsyncProfilerAccess;
 import me.lucko.spark.common.sampler.async.AsyncSampler;
 import me.lucko.spark.common.sampler.async.SampleCollector;
+import me.lucko.spark.common.sampler.group.SampleGrouper;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
+import me.lucko.spark.common.sampler.group.SpanGrouper;
+import me.lucko.spark.common.sampler.group.ThreadGrouping;
 import me.lucko.spark.common.sampler.java.JavaSampler;
 import me.lucko.spark.common.tick.TickHook;
 import me.lucko.spark.common.util.TimeUtil;
@@ -47,6 +51,8 @@ public class SamplerBuilder {
     private boolean background = false;
     private ThreadDumper threadDumper = ThreadDumper.ALL;
     private Supplier<ThreadGrouper> threadGrouper = ThreadGrouper.BY_NAME;
+
+    private SampleGrouping spanGrouping = null;
 
     private int ticksOver = -1;
     private TickHook tickHook = null;
@@ -87,6 +93,21 @@ public class SamplerBuilder {
         return this;
     }
 
+    /**
+     * Sets how samples are grouped.
+     *
+     * <p>Samples taken while a thread isn't ticking are always grouped by thread.</p>
+     */
+    public SamplerBuilder sampleGrouping(SampleGrouping sampleGrouping) {
+        if (sampleGrouping instanceof ThreadGrouping) {
+            this.threadGrouper = ((ThreadGrouping) sampleGrouping).threadGrouper();
+            this.spanGrouping = null;
+        } else {
+            this.spanGrouping = sampleGrouping;
+        }
+        return this;
+    }
+
     public SamplerBuilder ticksOver(int ticksOver, TickHook tickHook) {
         this.ticksOver = ticksOver;
         this.tickHook = tickHook;
@@ -115,7 +136,7 @@ public class SamplerBuilder {
 
         AsyncProfilerAccess asyncProfiler = AsyncProfilerAccess.getInstance(platform);
 
-        boolean onlyTicksOverMode = this.ticksOver != -1 && this.tickHook != null;
+        boolean onlyTicksOverMode = this.ticksOver != -1 && (this.tickHook != null || platform.getTickReporter() != null);
         boolean canUseAsyncProfiler = asyncProfiler.checkSupported(platform) && (!onlyTicksOverMode || platform.getTickReporter() != null);
 
         if (this.mode == SamplerMode.ALLOCATION) {
@@ -147,13 +168,26 @@ public class SamplerBuilder {
             canUseAsyncProfiler = false;
         }
 
+        if (!canUseAsyncProfiler && onlyTicksOverMode && this.tickHook == null) {
+            throw new UnsupportedOperationException("Only including ticks over a certain length is not supported by the built-in Java sampler on this platform.");
+        }
+
+        SampleGrouper sampleGrouper = this.threadGrouper.get();
+        if (this.spanGrouping != null) {
+            if (this.mode == SamplerMode.ALLOCATION && this.allocLiveOnly) {
+                // samples aren't processed until the end, so spans can't be pruned
+                throw new UnsupportedOperationException("Grouping by " + this.spanGrouping.id() + " is not supported when only profiling live allocations.");
+            }
+            sampleGrouper = new SpanGrouper(platform.getSpanSource(), this.spanGrouping, this.threadGrouper.get());
+        }
+
         // microseconds or bytes depending on the mode
         int interval = (int) (this.mode == SamplerMode.ALLOCATION ?
                 this.samplingInterval :
                 this.samplingInterval * 1000d // convert to microseconds
         );
 
-        SamplerSettings settings = new SamplerSettings(interval, this.threadDumper, this.threadGrouper.get(), this.autoEndTime, this.background, ignoreSleeping);
+        SamplerSettings settings = new SamplerSettings(interval, this.threadDumper, sampleGrouper, this.autoEndTime, this.background, ignoreSleeping);
 
         Sampler sampler;
         if (canUseAsyncProfiler) {

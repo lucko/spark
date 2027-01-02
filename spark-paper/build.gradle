@@ -1,11 +1,16 @@
 plugins {
     id 'com.gradleup.shadow'
     id 'maven-publish'
+    id 'io.papermc.paperweight.userdev' version '2.0.0-beta.24'
 }
 
 tasks.withType(JavaCompile) {
     // override, compile targeting J21
     options.release = 21
+}
+
+java {
+    disableAutoTargetJvm()
 }
 
 tasks.jar {
@@ -20,7 +25,15 @@ dependencies {
     }
     implementation 'me.lucko:bytesocks-java-client-j11:1.0-SNAPSHOT'
 
-    compileOnly 'io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT'
+    paperweight.foliaDevBundle('26.3.build.31-stable')
+
+    testImplementation platform('org.junit:junit-bom:5.11.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform {}
 }
 
 repositories {

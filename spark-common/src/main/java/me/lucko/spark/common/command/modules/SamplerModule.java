@@ -37,6 +37,7 @@ import me.lucko.spark.common.sampler.SamplerMode;
 import me.lucko.spark.common.sampler.ThreadDumper;
 import me.lucko.spark.common.sampler.ThreadGrouper;
 import me.lucko.spark.common.sampler.async.AsyncSampler;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
 import me.lucko.spark.common.sampler.java.MergeStrategy;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.tick.TickHook;
@@ -62,6 +63,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
+import java.util.stream.Collectors;
 
 import static net.kyori.adventure.text.Component.empty;
 import static net.kyori.adventure.text.Component.space;
@@ -86,6 +88,7 @@ public class SamplerModule implements CommandModule {
                 .argumentUsage("start", "thread", "thread name")
                 .argumentUsage("start", "only-ticks-over", "tick length millis")
                 .argumentUsage("start", "interval", "interval millis")
+                .argumentUsage("start", "group-by", "grouping")
                 .argumentUsage("start", "alloc", null)
                 .argumentUsage("start", "lock", null)
                 .argumentUsage("stop", "", null)
@@ -96,12 +99,29 @@ public class SamplerModule implements CommandModule {
 
                     if (arguments.size() > 0) {
                         String subCommand = arguments.get(0);
+                        Sampler activeSampler = platform.getSamplerContainer().getActiveSampler();
+                        List<SampleGrouping> activeGroupings = activeSampler == null ? Collections.emptyList() : activeSampler.getSupportedSampleGroupings();
+
+                        if (arguments.size() > 2 && arguments.get(arguments.size() - 2).equals("--group-by")) {
+                            List<SampleGrouping> groupings = subCommand.equals("start") ? platform.getSupportedSampleGroupings() : activeGroupings;
+                            return TabCompleter.create()
+                                    .from(2, CompletionSupplier.startsWith(groupings.stream().map(SampleGrouping::id).collect(Collectors.toList())))
+                                    .complete(arguments);
+                        }
+
                         if (subCommand.equals("stop") || subCommand.equals("upload")) {
                             opts = new ArrayList<>(Arrays.asList("--comment", "--save-to-file"));
+                            if (activeGroupings.size() > 1) {
+                                opts.add("--group-by");
+                            }
+                            opts.removeAll(arguments);
+                        }
+                        if (subCommand.equals("open") && activeGroupings.size() > 1) {
+                            opts = new ArrayList<>(Collections.singletonList("--group-by"));
                             opts.removeAll(arguments);
                         }
                         if (subCommand.equals("start")) {
-                            opts = new ArrayList<>(Arrays.asList("--timeout", "--regex", "--combine-all",
+                            opts = new ArrayList<>(Arrays.asList("--timeout", "--regex", "--group-by", "--combine-all",
                                     "--not-combined", "--interval", "--only-ticks-over", "--force-java-sampler", "--alloc", "--alloc-live-only", "--lock"));
                             opts.removeAll(arguments);
                             opts.add("--thread"); // allowed multiple times
@@ -158,6 +178,8 @@ public class SamplerModule implements CommandModule {
     }
 
     private void profilerStart(SparkPlatform platform, CommandSender sender, CommandResponseHandler resp, Arguments arguments) {
+        SampleGrouping sampleGrouping = arguments.choiceFlag("group-by", platform.getSupportedSampleGroupings(), SampleGrouping::id);
+
         Sampler previousSampler = platform.getSamplerContainer().getActiveSampler();
         if (previousSampler != null) {
             if (previousSampler.isRunningInBackground()) {
@@ -207,14 +229,16 @@ public class SamplerModule implements CommandModule {
         if (threads.isEmpty()) {
             // use the server thread
             threadDumper = platform.getPlugin().getDefaultThreadDumper();
+        } else if (threads.contains("")) {
+            resp.replyPrefixed(text("Please specify the name of a thread after '--thread'.", RED));
+            return;
         } else if (threads.contains("*")) {
             threadDumper = ThreadDumper.ALL;
         } else {
             if (arguments.boolFlag("regex")) {
                 threadDumper = new ThreadDumper.Regex(threads);
             } else {
-                // specific matches
-                threadDumper = new ThreadDumper.Specific(threads);
+                threadDumper = ThreadDumper.Wildcard.of(threads);
             }
         }
 
@@ -231,7 +255,7 @@ public class SamplerModule implements CommandModule {
         TickHook tickHook = null;
         if (ticksOver != -1) {
             tickHook = platform.getTickHook();
-            if (tickHook == null) {
+            if (tickHook == null && platform.getTickReporter() == null) {
                 resp.replyPrefixed(text("Tick counting is not supported!", RED));
                 return;
             }
@@ -243,6 +267,9 @@ public class SamplerModule implements CommandModule {
         builder.mode(mode);
         builder.threadDumper(threadDumper);
         builder.threadGrouper(threadGrouper);
+        if (sampleGrouping != null) {
+            builder.sampleGrouping(sampleGrouping);
+        }
         if (timeoutSeconds != -1) {
             builder.completeAfter(timeoutSeconds, TimeUnit.SECONDS);
         }
@@ -296,7 +323,7 @@ public class SamplerModule implements CommandModule {
 
         // await the result
         if (timeoutSeconds != -1) {
-            Sampler.ExportProps exportProps = getExportProps(platform, resp, arguments);
+            Sampler.ExportProps exportProps = getExportProps(platform, resp, sampler, arguments);
             boolean saveToFile = arguments.boolFlag("save-to-file");
             future.thenAcceptAsync(s -> {
                 resp.broadcastPrefixed(text("The active profiler has completed! Uploading results..."));
@@ -359,7 +386,7 @@ public class SamplerModule implements CommandModule {
             return;
         }
 
-        Sampler.ExportProps exportProps = getExportProps(platform, resp, arguments);
+        Sampler.ExportProps exportProps = getExportProps(platform, resp, sampler, arguments);
         handleOpen(platform, bytesocksClient, resp, sampler, exportProps);
     }
 
@@ -402,6 +429,9 @@ public class SamplerModule implements CommandModule {
         if (sampler == null) {
             resp.replyPrefixed(text("There isn't an active profiler running."));
         } else {
+            // validate the arguments before stopping
+            Sampler.ExportProps exportProps = getExportProps(platform, resp, sampler, arguments);
+
             platform.getSamplerContainer().unsetActiveSampler(sampler);
             sampler.stop(false);
 
@@ -412,7 +442,6 @@ public class SamplerModule implements CommandModule {
                 resp.broadcastPrefixed(text("Stopping the profiler & uploading results, please wait..."));
             }
 
-            Sampler.ExportProps exportProps = getExportProps(platform, resp, arguments);
             handleUpload(platform, resp, sampler, exportProps, saveToFile);
 
             // if the previous sampler was running in the background, create a new one
@@ -511,10 +540,11 @@ public class SamplerModule implements CommandModule {
         }
     }
 
-    private Sampler.ExportProps getExportProps(SparkPlatform platform, CommandResponseHandler resp, Arguments arguments) {
+    private Sampler.ExportProps getExportProps(SparkPlatform platform, CommandResponseHandler resp, Sampler sampler, Arguments arguments) {
         return new Sampler.ExportProps()
                 .creator(resp.senderData())
                 .comment(Iterables.getFirst(arguments.stringFlag("comment"), null))
+                .sampleGrouping(arguments.choiceFlag("group-by", sampler.getSupportedSampleGroupings(), SampleGrouping::id))
                 .mergeStrategy(arguments.boolFlag("separate-parent-calls") ? MergeStrategy.SEPARATE_PARENT_CALLS : MergeStrategy.SAME_METHOD)
                 .classSourceLookup(() -> ClassSourceLookup.create(platform));
     }

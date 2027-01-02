@@ -25,6 +25,7 @@ import me.lucko.spark.common.sampler.AbstractSampler;
 import me.lucko.spark.common.sampler.SamplerMode;
 import me.lucko.spark.common.sampler.SamplerSettings;
 import me.lucko.spark.common.sampler.SamplerType;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
 import me.lucko.spark.common.sampler.window.ProfilingWindowUtils;
 import me.lucko.spark.common.sampler.window.WindowStatisticsCollector;
 import me.lucko.spark.common.tick.TickHook;
@@ -69,12 +70,12 @@ public class JavaSampler extends AbstractSampler implements Runnable {
     
     public JavaSampler(SparkPlatform platform, SamplerSettings settings) {
         super(platform, settings);
-        this.dataAggregator = new SimpleJavaDataAggregator(this.workerPool, settings.threadGrouper(), settings.interval(), settings.ignoreSleeping());
+        this.dataAggregator = new SimpleJavaDataAggregator(this.workerPool, settings.sampleGrouper(), settings.interval(), settings.ignoreSleeping());
     }
 
     public JavaSampler(SparkPlatform platform, SamplerSettings settings, TickHook tickHook, int tickLengthThreshold) {
         super(platform, settings);
-        this.dataAggregator = new TickedJavaDataAggregator(this.workerPool, settings.threadGrouper(), settings.interval(), settings.ignoreSleeping(), tickHook, tickLengthThreshold);
+        this.dataAggregator = new TickedJavaDataAggregator(this.workerPool, settings.sampleGrouper(), settings.interval(), settings.ignoreSleeping(), tickHook, tickLengthThreshold);
     }
 
     @Override
@@ -92,6 +93,7 @@ public class JavaSampler extends AbstractSampler implements Runnable {
         }
 
         this.windowStatisticsCollector.recordWindowStartTime(ProfilingWindowUtils.monotonicTimeToWindow(this.startTime));
+        this.sampleGrouper.start();
         this.task = this.workerPool.scheduleAtFixedRate(this, 0, this.interval, TimeUnit.MICROSECONDS);
     }
 
@@ -100,6 +102,7 @@ public class JavaSampler extends AbstractSampler implements Runnable {
         super.stop(cancelled);
 
         this.task.cancel(false);
+        this.sampleGrouper.stop();
 
         if (this.socketStatisticsTask != null) {
             this.socketStatisticsTask.cancel(false);
@@ -127,8 +130,11 @@ public class JavaSampler extends AbstractSampler implements Runnable {
             }
 
             int window = ProfilingWindowUtils.monotonicTimeToWindow(time);
+            long dumpStartTime = System.nanoTime();
             ThreadInfo[] threadDumps = this.threadDumper.dumpThreads(this.threadBean);
-            this.workerPool.execute(new InsertDataTask(threadDumps, window));
+            // the stack traces are from somewhere between the start and end
+            long dumpTime = dumpStartTime + (System.nanoTime() - dumpStartTime) / 2;
+            this.workerPool.execute(new InsertDataTask(threadDumps, dumpTime, window));
         } catch (Throwable t) {
             stop(false);
             this.future.completeExceptionally(t);
@@ -146,10 +152,12 @@ public class JavaSampler extends AbstractSampler implements Runnable {
 
     private final class InsertDataTask implements Runnable {
         private final ThreadInfo[] threadDumps;
+        private final long dumpTime;
         private final int window;
 
-        InsertDataTask(ThreadInfo[] threadDumps, int window) {
+        InsertDataTask(ThreadInfo[] threadDumps, long dumpTime, int window) {
             this.threadDumps = threadDumps;
+            this.dumpTime = dumpTime;
             this.window = window;
         }
 
@@ -159,7 +167,7 @@ public class JavaSampler extends AbstractSampler implements Runnable {
                 if (threadInfo.getThreadName() == null || threadInfo.getStackTrace() == null) {
                     continue;
                 }
-                JavaSampler.this.dataAggregator.insertData(threadInfo, this.window);
+                JavaSampler.this.dataAggregator.insertData(threadInfo, this.dumpTime, this.window);
             }
 
             // if we have just stepped over into a new window...
@@ -177,6 +185,9 @@ public class JavaSampler extends AbstractSampler implements Runnable {
                 JavaSampler.this.dataAggregator.pruneData(predicate);
                 JavaSampler.this.windowStatisticsCollector.pruneStatistics(predicate);
 
+                // samples from the previous window might still be waiting to be inserted
+                JavaSampler.this.sampleGrouper.prune(this.dumpTime - TimeUnit.SECONDS.toNanos(ProfilingWindowUtils.WINDOW_SIZE_SECONDS));
+
                 JavaSampler.this.workerPool.execute(JavaSampler.this::processWindowRotate);
             }
         }
@@ -189,10 +200,11 @@ public class JavaSampler extends AbstractSampler implements Runnable {
             proto.setChannelInfo(exportProps.channelInfo());
         }
 
-        writeMetadataToProto(proto, platform, exportProps.creator(), exportProps.comment(), this.dataAggregator);
+        SampleGrouping sampleGrouping = exportProps.sampleGrouping() != null ? exportProps.sampleGrouping() : this.sampleGrouper.defaultSampleGrouping();
+        writeMetadataToProto(proto, platform, exportProps.creator(), exportProps.comment(), this.dataAggregator, sampleGrouping);
 
         MethodDisambiguator methodDisambiguator = new MethodDisambiguator(platform.createClassFinder());
-        writeDataToProto(proto, this.dataAggregator, timeEncoder -> new JavaNodeExporter(timeEncoder, exportProps.mergeStrategy(), methodDisambiguator), exportProps.classSourceLookup().get(), platform::createClassFinder);
+        writeDataToProto(proto, this.dataAggregator, sampleGrouping, timeEncoder -> new JavaNodeExporter(timeEncoder, exportProps.mergeStrategy(), methodDisambiguator), exportProps.classSourceLookup().get(), platform::createClassFinder);
 
         return proto.build();
     }

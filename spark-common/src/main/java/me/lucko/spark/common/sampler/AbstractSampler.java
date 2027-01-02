@@ -25,6 +25,8 @@ import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.monitor.memory.GarbageCollectorStatistics;
 import me.lucko.spark.common.platform.SparkMetadata;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
+import me.lucko.spark.common.sampler.group.SampleGrouper;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.common.sampler.node.exporter.NodeExporter;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
@@ -40,7 +42,6 @@ import me.lucko.spark.proto.SparkSamplerProtos.SamplerData;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerMetadata;
 
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -62,6 +63,9 @@ public abstract class AbstractSampler implements Sampler {
 
     /** The instance used to generate thread information for use in sampling */
     protected final ThreadDumper threadDumper;
+
+    /** The instance used to group samples together */
+    protected final SampleGrouper sampleGrouper;
 
     /** The time when sampling first began */
     protected long startTime = -1;
@@ -88,6 +92,7 @@ public abstract class AbstractSampler implements Sampler {
         this.platform = platform;
         this.interval = settings.interval();
         this.threadDumper = settings.threadDumper();
+        this.sampleGrouper = settings.sampleGrouper();
         this.autoEndTime = settings.autoEndTime();
         this.background = settings.runningInBackground();
         this.windowStatisticsCollector = new WindowStatisticsCollector(platform);
@@ -109,6 +114,11 @@ public abstract class AbstractSampler implements Sampler {
     @Override
     public boolean isRunningInBackground() {
         return this.background;
+    }
+
+    @Override
+    public List<SampleGrouping> getSupportedSampleGroupings() {
+        return this.sampleGrouper.supportedSampleGroupings();
     }
 
     @Override
@@ -182,14 +192,14 @@ public abstract class AbstractSampler implements Sampler {
         }
     }
 
-    protected void writeMetadataToProto(SamplerData.Builder proto, SparkPlatform platform, CommandSender.Data creator, String comment, DataAggregator dataAggregator) {
+    protected void writeMetadataToProto(SamplerData.Builder proto, SparkPlatform platform, CommandSender.Data creator, String comment, DataAggregator dataAggregator, SampleGrouping sampleGrouping) {
         SamplerMetadata.Builder metadata = SamplerMetadata.newBuilder()
                 .setSamplerEngine(getType().asProto())
                 .setSamplerMode(getMode().asProto())
                 .setStartTime(this.startTime)
                 .setInterval(this.interval)
                 .setThreadDumper(this.threadDumper.getMetadata())
-                .setDataAggregator(dataAggregator.getMetadata());
+                .setDataAggregator(dataAggregator.getMetadata().toBuilder().setSampleGrouping(sampleGrouping.id()));
 
         SparkMetadata.gather(platform, creator, getInitialGcStats()).writeTo(metadata);
 
@@ -210,9 +220,8 @@ public abstract class AbstractSampler implements Sampler {
         proto.setMetadata(metadata);
     }
 
-    protected void writeDataToProto(SamplerData.Builder proto, DataAggregator dataAggregator, Function<ProtoTimeEncoder, NodeExporter> nodeExporterFunction, ClassSourceLookup classSourceLookup, Supplier<ClassFinder> classFinderSupplier) {
-        List<ThreadNode> data = dataAggregator.exportData();
-        data.sort(Comparator.comparing(ThreadNode::getThreadLabel));
+    protected void writeDataToProto(SamplerData.Builder proto, DataAggregator dataAggregator, SampleGrouping sampleGrouping, Function<ProtoTimeEncoder, NodeExporter> nodeExporterFunction, ClassSourceLookup classSourceLookup, Supplier<ClassFinder> classFinderSupplier) {
+        List<ThreadNode> data = dataAggregator.exportData(sampleGrouping);
 
         ClassSourceVisitor classSourceVisitor = ClassSourceVisitor.create(classSourceLookup, classFinderSupplier);
 

@@ -20,6 +20,8 @@
 
 package me.lucko.spark.paper.api;
 
+import io.papermc.paper.threadedregions.ThreadedRegionizer.ThreadedRegion;
+import io.papermc.paper.threadedregions.TickRegions.TickRegionData;
 import me.lucko.spark.paper.PaperSparkPlugin;
 import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
@@ -47,6 +49,15 @@ import java.util.logging.Logger;
  *     <li>call {@link #tabComplete(CommandSender, String[])} when the spark command is tab completed</li>
  *     <li>call {@link #onServerTickStart()} at the start of each server tick</li>
  *     <li>call {@link #onServerTickEnd(double)} at the end of each server tick</li>
+ * </ul>
+ *
+ * <p>Folia is additionally expected to:</p>
+ * <ul>
+ *     <li>call {@link #onRegionTickStart(TickRegionData, long)} at the start of each region tick</li>
+ *     <li>call {@link #onRegionTickEnd(TickRegionData, long, long, boolean)} at the end of each region tick</li>
+ *     <li>call {@link #onRegionSplit(ThreadedRegion, List)} when a region is split</li>
+ *     <li>call {@link #onRegionMerge(ThreadedRegion, ThreadedRegion)} when a region is merged into another</li>
+ *     <li>implement {@link PaperScheduler#getRegionThreadNamePrefix()}</li>
  * </ul>
  *
  * <p>This interface and the other interfaces in this package define the API between Paper and spark. All other classes
@@ -121,5 +132,43 @@ public interface PaperSparkModule {
      * @param duration the duration of the tick
      */
     void onServerTickEnd(double duration);
+
+    /**
+     * Called by Folia at the start of each region tick, and before running a region's tasks between ticks.
+     *
+     * <p>Must be called on the thread ticking the region.</p>
+     *
+     * @param region the region, or null for the global tick
+     * @param startTime the start time, from {@link System#nanoTime()}
+     */
+    void onRegionTickStart(TickRegionData region, long startTime);
+
+    /**
+     * Called by Folia at the end of each region tick, and after running a region's tasks between ticks.
+     *
+     * <p>Must be called on the thread ticking the region, even if the tick threw an exception.</p>
+     *
+     * @param region the region, or null for the global tick
+     * @param startTime the start time, as passed to {@link #onRegionTickStart(TickRegionData, long)}
+     * @param endTime the end time, from {@link System#nanoTime()}
+     * @param fullTick true for a tick, false for tasks between ticks
+     */
+    void onRegionTickEnd(TickRegionData region, long startTime, long endTime, boolean fullTick);
+
+    /**
+     * Called by Folia when a region is split.
+     *
+     * @param region the region being split
+     * @param into the new regions
+     */
+    void onRegionSplit(ThreadedRegion<?, ?> region, List<? extends ThreadedRegion<?, ?>> into);
+
+    /**
+     * Called by Folia when a region is merged into another.
+     *
+     * @param region the region being merged
+     * @param into the region it is merged into
+     */
+    void onRegionMerge(ThreadedRegion<?, ?> region, ThreadedRegion<?, ?> into);
 
 }

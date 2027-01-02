@@ -41,6 +41,9 @@ import me.lucko.spark.common.platform.PlatformStatisticsProvider;
 import me.lucko.spark.common.platform.WorldMetricsCollector;
 import me.lucko.spark.common.sampler.BackgroundSamplerManager;
 import me.lucko.spark.common.sampler.SamplerContainer;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
+import me.lucko.spark.common.sampler.group.SpanSource;
+import me.lucko.spark.common.sampler.group.ThreadGrouping;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.tick.TickHook;
 import me.lucko.spark.common.tick.TickReporter;
@@ -59,6 +62,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -86,6 +91,7 @@ public class SparkPlatform {
     private final TickHook tickHook;
     private final TickReporter tickReporter;
     private final TickStatistics tickStatistics;
+    private final SpanSource spanSource;
     private final PingStatistics pingStatistics;
     private final PlatformStatisticsProvider statisticsProvider;
     private final WorldMetricsCollector worldMetricsCollector;
@@ -136,6 +142,7 @@ public class SparkPlatform {
             tickStatistics = new SparkTickStatistics(this.metrics);
         }
         this.tickStatistics = tickStatistics;
+        this.spanSource = plugin.createSpanSource();
 
         PlayerPingProvider pingProvider = plugin.createPlayerPingProvider();
         this.pingStatistics = pingProvider != null ? new PingStatistics(pingProvider, this.metrics) : null;
@@ -151,12 +158,16 @@ public class SparkPlatform {
             throw new RuntimeException("Platform has already been enabled!");
         }
 
-        if (this.tickHook != null && this.tickStatistics instanceof SparkTickStatistics) {
-            this.tickHook.addCallback((TickHook.Callback) this.tickStatistics);
+        if (this.tickHook != null) {
+            if (this.tickStatistics instanceof SparkTickStatistics) {
+                this.tickHook.addCallback((TickHook.Callback) this.tickStatistics);
+            }
             this.tickHook.start();
         }
-        if (this.tickReporter != null&& this.tickStatistics instanceof SparkTickStatistics) {
-            this.tickReporter.addCallback((TickReporter.Callback) this.tickStatistics);
+        if (this.tickReporter != null) {
+            if (this.tickStatistics instanceof SparkTickStatistics) {
+                this.tickReporter.addCallback((TickReporter.Callback) this.tickStatistics);
+            }
             this.tickReporter.start();
         }
         if (this.pingStatistics != null) {
@@ -261,6 +272,18 @@ public class SparkPlatform {
 
     public TickReporter getTickReporter() {
         return this.tickReporter;
+    }
+
+    public SpanSource getSpanSource() {
+        return this.spanSource;
+    }
+
+    public List<SampleGrouping> getSupportedSampleGroupings() {
+        List<SampleGrouping> groupings = new ArrayList<>(Arrays.asList(ThreadGrouping.values()));
+        if (this.spanSource != null) {
+            groupings.addAll(this.spanSource.supportedSampleGroupings());
+        }
+        return groupings;
     }
 
     public PlatformStatisticsProvider getStatisticsProvider() {

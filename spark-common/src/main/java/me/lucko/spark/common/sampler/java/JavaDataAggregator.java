@@ -20,9 +20,9 @@
 
 package me.lucko.spark.common.sampler.java;
 
-import me.lucko.spark.common.sampler.ThreadGrouper;
 import me.lucko.spark.common.sampler.aggregator.AbstractDataAggregator;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
+import me.lucko.spark.common.sampler.group.SampleGrouper;
 import me.lucko.spark.common.sampler.node.StackTraceNode;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 
@@ -46,8 +46,8 @@ public abstract class JavaDataAggregator extends AbstractDataAggregator {
     /** The interval to wait between sampling, in microseconds */
     protected final int interval;
 
-    public JavaDataAggregator(ExecutorService workerPool, ThreadGrouper threadGrouper, int interval, boolean ignoreSleeping) {
-        super(threadGrouper, ignoreSleeping);
+    public JavaDataAggregator(ExecutorService workerPool, SampleGrouper sampleGrouper, int interval, boolean ignoreSleeping) {
+        super(sampleGrouper, ignoreSleeping);
         this.workerPool = workerPool;
         this.interval = interval;
     }
@@ -56,17 +56,18 @@ public abstract class JavaDataAggregator extends AbstractDataAggregator {
      * Inserts sampling data into this aggregator
      *
      * @param threadInfo the thread info
+     * @param time the time when the thread was sampled, according to {@link System#nanoTime()}
      * @param window the window
      */
-    public abstract void insertData(ThreadInfo threadInfo, int window);
+    public abstract void insertData(ThreadInfo threadInfo, long time, int window);
 
-    protected void writeData(ThreadInfo threadInfo, int window) {
+    protected void writeData(ThreadInfo threadInfo, long time, int window) {
         if (this.ignoreSleeping && isSleeping(threadInfo)) {
             return;
         }
 
         try {
-            ThreadNode node = getNode(this.threadGrouper.getGroup(threadInfo.getThreadId(), threadInfo.getThreadName()));
+            ThreadNode node = getNode(this.sampleGrouper.getGroup(threadInfo.getThreadId(), threadInfo.getThreadId(), threadInfo.getThreadName(), time));
             node.log(STACK_TRACE_DESCRIBER, threadInfo.getStackTrace(), this.interval, window);
         } catch (Exception e) {
             e.printStackTrace();

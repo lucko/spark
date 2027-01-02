@@ -20,9 +20,17 @@
 
 package me.lucko.spark.common.sampler;
 
+import me.lucko.spark.common.sampler.group.SampleGrouper;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
+import me.lucko.spark.common.sampler.group.ThreadGrouping;
+import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerMetadata;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,9 +39,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Function for grouping threads together
+ * A {@link SampleGrouper} which groups threads together
  */
-public interface ThreadGrouper {
+public interface ThreadGrouper extends SampleGrouper {
 
     /**
      * Gets the group for the given thread.
@@ -52,12 +60,20 @@ public interface ThreadGrouper {
      */
     String getLabel(String group);
 
-    /**
-     * Gets the metadata enum instance for this thread grouper.
-     *
-     * @return proto metadata
-     */
-    SamplerMetadata.DataAggregator.ThreadGrouper asProto();
+    @Override
+    default String getGroup(long threadId, long javaThreadId, String threadName, long time) {
+        return getGroup(threadId, threadName);
+    }
+
+    @Override
+    default List<ThreadNode> export(Collection<ThreadNode> groups, SampleGrouping grouping) {
+        List<ThreadNode> data = new ArrayList<>(groups);
+        for (ThreadNode node : data) {
+            node.setThreadLabel(getLabel(node.getThreadGroup()));
+        }
+        data.sort(Comparator.comparing(ThreadNode::getThreadLabel));
+        return data;
+    }
 
     /**
      * Creates a new {@link ThreadGrouper} by parsing the given config setting.
@@ -93,6 +109,11 @@ public interface ThreadGrouper {
         @Override
         public String getLabel(String group) {
             return group;
+        }
+
+        @Override
+        public SampleGrouping defaultSampleGrouping() {
+            return ThreadGrouping.THREAD;
         }
 
         @Override
@@ -150,6 +171,11 @@ public interface ThreadGrouper {
         }
 
         @Override
+        public SampleGrouping defaultSampleGrouping() {
+            return ThreadGrouping.POOL;
+        }
+
+        @Override
         public SamplerMetadata.DataAggregator.ThreadGrouper asProto() {
             return SamplerMetadata.DataAggregator.ThreadGrouper.BY_POOL;
         }
@@ -176,6 +202,11 @@ public interface ThreadGrouper {
         @Override
         public String getLabel(String group) {
             return "All (x" + this.seen.size() + ")";
+        }
+
+        @Override
+        public SampleGrouping defaultSampleGrouping() {
+            return ThreadGrouping.ALL;
         }
 
         @Override

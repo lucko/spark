@@ -20,6 +20,7 @@
 
 package me.lucko.spark.common.sampler.aggregator;
 
+import me.lucko.spark.common.sampler.group.SampleGrouping;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerMetadata;
 
@@ -34,9 +35,10 @@ public interface DataAggregator {
     /**
      * Forms the output data
      *
-     * @return the output data
+     * @param grouping the grouping to use
+     * @return the output data, in the order it should be displayed
      */
-    List<ThreadNode> exportData();
+    List<ThreadNode> exportData(SampleGrouping grouping);
 
     /**
      * Prunes windows of data from this aggregator if the given {@code timeWindowPredicate} returns true.
