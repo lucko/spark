@@ -26,4 +26,13 @@ public interface PaperScheduler {
 
     void executeSync(Runnable task);
 
+    /**
+     * Gets the name prefix of the threads which tick regions.
+     *
+     * @return the prefix, or null if ticking is not regionized
+     */
+    default String getRegionThreadNamePrefix() {
+        return null;
+    }
+
 }

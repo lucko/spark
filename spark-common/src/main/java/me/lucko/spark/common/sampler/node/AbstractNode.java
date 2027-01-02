@@ -79,6 +79,19 @@ public abstract class AbstractNode {
     }
 
     /**
+     * Gets the total time logged for this node, in all time windows.
+     *
+     * @return the total time
+     */
+    public long getTotalTime() {
+        long total = 0;
+        for (LongAdder time : this.times.values()) {
+            total += time.sum();
+        }
+        return total;
+    }
+
+    /**
      * Gets the encoded total sample times logged for this node in milliseconds.
      *
      * @return the total times

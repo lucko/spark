@@ -27,8 +27,10 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Utility for parsing command-flag like arguments from raw space split strings.
@@ -113,6 +115,21 @@ public class Arguments {
 
     public Set<String> stringFlag(String key) {
         return this.parsedArgs.get(key);
+    }
+
+    public <T> T choiceFlag(String key, List<T> options, Function<? super T, String> nameFunction) {
+        Iterator<String> it = this.parsedArgs.get(key).iterator();
+        if (it.hasNext()) {
+            String value = it.next();
+            for (T option : options) {
+                if (nameFunction.apply(option).equalsIgnoreCase(value)) {
+                    return option;
+                }
+            }
+            throw new ParseException("Invalid input for '" + key + "' argument. Please choose from: " +
+                    options.stream().map(nameFunction).collect(Collectors.joining(", ")));
+        }
+        return null; // undefined
     }
 
     public boolean boolFlag(String key) {

@@ -20,15 +20,20 @@
 
 package me.lucko.spark.paper;
 
+import io.papermc.paper.threadedregions.ThreadedRegionizer.ThreadedRegion;
+import io.papermc.paper.threadedregions.TickRegions.TickRegionData;
 import me.lucko.spark.api.Spark;
 import me.lucko.spark.common.SparkBuildInfo;
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.SparkPlugin;
+import me.lucko.spark.common.metric.Metrics;
 import me.lucko.spark.common.monitor.ping.PlayerPingProvider;
+import me.lucko.spark.common.monitor.tick.TickStatistics;
 import me.lucko.spark.common.platform.PlatformInfo;
 import me.lucko.spark.common.platform.serverconfig.ServerConfigProvider;
 import me.lucko.spark.common.platform.world.WorldInfoProvider;
 import me.lucko.spark.common.sampler.ThreadDumper;
+import me.lucko.spark.common.sampler.group.SpanSource;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.sampler.source.SourceMetadata;
 import me.lucko.spark.common.tick.TickHook;
@@ -37,6 +42,9 @@ import me.lucko.spark.common.util.classfinder.ClassFinder;
 import me.lucko.spark.paper.api.PaperClassLookup;
 import me.lucko.spark.paper.api.PaperScheduler;
 import me.lucko.spark.paper.api.PaperSparkModule;
+import me.lucko.spark.paper.region.RegionWorldInfoProvider;
+import me.lucko.spark.paper.region.RegionSpanSource;
+import me.lucko.spark.paper.region.RegionTickStatistics;
 import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.Plugin;
@@ -45,6 +53,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
@@ -54,6 +63,9 @@ public class PaperSparkPlugin implements PaperSparkModule, SparkPlugin {
     private final Logger logger;
     private final PaperScheduler scheduler;
     private final PaperClassLookup classLookup;
+
+    private final boolean regionized;
+    private final RegionSpanSource regionSpanSource;
 
     private final PaperTickHook tickHook;
     private final PaperTickReporter tickReporter;
@@ -65,9 +77,17 @@ public class PaperSparkPlugin implements PaperSparkModule, SparkPlugin {
         this.logger = logger;
         this.scheduler = scheduler;
         this.classLookup = classLookup;
+
+        String regionThreadNamePrefix = scheduler.getRegionThreadNamePrefix();
+        this.regionized = regionThreadNamePrefix != null;
+
+        this.regionSpanSource = this.regionized ? new RegionSpanSource(scheduler::executeAsync) : null;
         this.tickHook = new PaperTickHook();
-        this.tickReporter = new PaperTickReporter();
-        this.gameThreadDumper = new ThreadDumper.Specific(Thread.currentThread());
+        this.tickReporter = new PaperTickReporter(this.regionized);
+        this.gameThreadDumper = this.regionized
+                ? ThreadDumper.Wildcard.of(Set.of(regionThreadNamePrefix + "*"))
+                : new ThreadDumper.Specific(Thread.currentThread());
+
         this.platform = new SparkPlatform(this);
     }
 
@@ -103,12 +123,39 @@ public class PaperSparkPlugin implements PaperSparkModule, SparkPlugin {
 
     @Override
     public void onServerTickStart() {
-        this.tickHook.onTick();
+        if (!this.regionized) {
+            this.tickHook.onTick();
+        }
     }
 
     @Override
     public void onServerTickEnd(double duration) {
-        this.tickReporter.onTick(duration);
+        if (!this.regionized) {
+            this.tickReporter.onTick(duration);
+        }
+    }
+
+    @Override
+    public void onRegionTickStart(TickRegionData region, long startTime) {
+        this.regionSpanSource.onTickStart(region, startTime);
+    }
+
+    @Override
+    public void onRegionTickEnd(TickRegionData region, long startTime, long endTime, boolean fullTick) {
+        this.regionSpanSource.onTickEnd(region, startTime, endTime);
+        if (fullTick) {
+            this.tickReporter.onTick((endTime - startTime) / 1_000_000D);
+        }
+    }
+
+    @Override
+    public void onRegionSplit(ThreadedRegion<?, ?> region, List<? extends ThreadedRegion<?, ?>> into) {
+        this.regionSpanSource.onSplit(region, into);
+    }
+
+    @Override
+    public void onRegionMerge(ThreadedRegion<?, ?> region, ThreadedRegion<?, ?> into) {
+        this.regionSpanSource.onMerge(region, into);
     }
 
     @Override
@@ -161,12 +208,22 @@ public class PaperSparkPlugin implements PaperSparkModule, SparkPlugin {
 
     @Override
     public TickHook createTickHook() {
-        return this.tickHook;
+        return this.regionized ? null : this.tickHook;
     }
 
     @Override
     public TickReporter createTickReporter() {
         return this.tickReporter;
+    }
+
+    @Override
+    public TickStatistics createTickStatistics(Metrics metrics) {
+        return this.regionized ? new RegionTickStatistics(metrics) : null;
+    }
+
+    @Override
+    public SpanSource createSpanSource() {
+        return this.regionSpanSource;
     }
 
     @Override
@@ -208,7 +265,9 @@ public class PaperSparkPlugin implements PaperSparkModule, SparkPlugin {
 
     @Override
     public WorldInfoProvider createWorldInfoProvider() {
-        return new PaperWorldInfoProvider(this.server);
+        return this.regionized
+                ? new RegionWorldInfoProvider(this.server, this)
+                : new PaperWorldInfoProvider(this.server);
     }
 
     @Override

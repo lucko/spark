@@ -20,36 +20,47 @@
 
 package me.lucko.spark.common.sampler.async;
 
-import me.lucko.spark.common.sampler.ThreadGrouper;
+import me.lucko.spark.common.sampler.group.SampleGrouper;
 import me.lucko.spark.common.tick.TickReporter;
 import me.lucko.spark.proto.SparkSamplerProtos;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-public class TickedAsyncDataAggregator extends AsyncDataAggregator {
+public class TickedAsyncDataAggregator extends AsyncDataAggregator implements TickReporter.Callback {
 
-    /** The callback called when this aggregator is closed, to clean up resources */
-    private final Runnable closeCallback;
+    private static final long ALL_THREADS = 0;
+
+    private final TickReporter tickReporter;
 
     /** Tick durations under this threshold will not be inserted, measured in milliseconds */
-    private final long tickLengthThreshold;
+    private final int tickLengthThreshold;
 
-    private final ExceedingTicksFilter filter;
+    /** The filter for each thread. The key is the java thread id, or {@link #ALL_THREADS} if ticks aren't multithreaded */
+    private final Map<Long, ExceedingTicksFilter> filters = new ConcurrentHashMap<>();
 
-    protected TickedAsyncDataAggregator(ThreadGrouper threadGrouper, boolean ignoreSleeping, TickReporter tickReporter, int tickLengthThreshold) {
-        super(threadGrouper, ignoreSleeping);
-        this.tickLengthThreshold = TimeUnit.MILLISECONDS.toMicros(tickLengthThreshold);
-        this.filter = new ExceedingTicksFilter(tickLengthThreshold);
-        tickReporter.addCallback(this.filter);
-        this.closeCallback = () -> tickReporter.removeCallback(this.filter);
+    protected TickedAsyncDataAggregator(SampleGrouper sampleGrouper, boolean ignoreSleeping, TickReporter tickReporter, int tickLengthThreshold) {
+        super(sampleGrouper, ignoreSleeping);
+        this.tickReporter = tickReporter;
+        this.tickLengthThreshold = tickLengthThreshold;
+        this.tickReporter.addCallback(this);
+    }
+
+    @Override
+    public void onTick(double duration) {
+        long threadId = this.tickReporter.isMultithreaded() ? Thread.currentThread().getId() : ALL_THREADS;
+        this.filters.computeIfAbsent(threadId, k -> new ExceedingTicksFilter(this.tickLengthThreshold)).onTick(duration);
     }
 
     @Override
     public void insertData(ProfileSegment element, int window) {
+        long threadId = this.tickReporter.isMultithreaded() ? element.getJavaThreadId() : ALL_THREADS;
+        ExceedingTicksFilter filter = this.filters.get(threadId);
+
         // with async-profiler clock=monotonic, the event time uses the same clock
         // as System.nanoTime(), so we can compare it directly
-        long time = element.getTime();
-        if (!this.filter.duringExceedingTick(time)) {
+        if (filter == null || !filter.duringExceedingTick(element.getTime())) {
             return;
         }
         super.insertData(element, window);
@@ -59,16 +70,16 @@ public class TickedAsyncDataAggregator extends AsyncDataAggregator {
     public SparkSamplerProtos.SamplerMetadata.DataAggregator getMetadata() {
         return SparkSamplerProtos.SamplerMetadata.DataAggregator.newBuilder()
                 .setType(SparkSamplerProtos.SamplerMetadata.DataAggregator.Type.TICKED)
-                .setThreadGrouper(this.threadGrouper.asProto())
-                .setTickLengthThreshold(this.tickLengthThreshold)
-                .setNumberOfIncludedTicks(this.filter.exceedingTicksCount())
+                .setThreadGrouper(this.sampleGrouper.asProto())
+                .setTickLengthThreshold(TimeUnit.MILLISECONDS.toMicros(this.tickLengthThreshold))
+                .setNumberOfIncludedTicks(this.filters.values().stream().mapToInt(ExceedingTicksFilter::exceedingTicksCount).sum())
                 .build();
 
     }
 
     @Override
     public void close() {
-        this.closeCallback.run();
+        this.tickReporter.removeCallback(this);
     }
 
 }

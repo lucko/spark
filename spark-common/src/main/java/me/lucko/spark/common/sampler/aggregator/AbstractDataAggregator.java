@@ -20,10 +20,10 @@
 
 package me.lucko.spark.common.sampler.aggregator;
 
-import me.lucko.spark.common.sampler.ThreadGrouper;
+import me.lucko.spark.common.sampler.group.SampleGrouper;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,17 +34,17 @@ import java.util.function.IntPredicate;
  */
 public abstract class AbstractDataAggregator implements DataAggregator {
 
-    /** A map of root stack nodes for each thread with sampling data */
+    /** A map of root stack nodes for each group with sampling data */
     protected final Map<String, ThreadNode> threadData = new ConcurrentHashMap<>();
 
-    /** The instance used to group threads together */
-    protected final ThreadGrouper threadGrouper;
+    /** The instance used to group samples together */
+    protected final SampleGrouper sampleGrouper;
 
     /** If sleeping threads should be ignored */
     protected final boolean ignoreSleeping;
 
-    protected AbstractDataAggregator(ThreadGrouper threadGrouper, boolean ignoreSleeping) {
-        this.threadGrouper = threadGrouper;
+    protected AbstractDataAggregator(SampleGrouper sampleGrouper, boolean ignoreSleeping) {
+        this.sampleGrouper = sampleGrouper;
         this.ignoreSleeping = ignoreSleeping;
     }
 
@@ -62,12 +62,8 @@ public abstract class AbstractDataAggregator implements DataAggregator {
     }
 
     @Override
-    public List<ThreadNode> exportData() {
-        List<ThreadNode> data = new ArrayList<>(this.threadData.values());
-        for (ThreadNode node : data) {
-            node.setThreadLabel(this.threadGrouper.getLabel(node.getThreadGroup()));
-        }
-        return data;
+    public List<ThreadNode> exportData(SampleGrouping grouping) {
+        return this.sampleGrouper.export(this.threadData.values(), grouping);
     }
 
     protected static boolean isSleeping(String clazz, String method) {

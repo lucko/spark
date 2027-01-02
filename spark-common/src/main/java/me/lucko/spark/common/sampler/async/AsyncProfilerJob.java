@@ -154,9 +154,7 @@ public class AsyncProfilerJob {
             if (this.quiet) {
                 command.add("loglevel=NONE");
             }
-            if (this.threadDumper instanceof ThreadDumper.Specific) {
-                command.add("filter");
-            }
+            command.addAll(this.threadDumper.getAsyncProfilerArguments());
             if (this.forceNanoTime) {
                 command.add("clock=monotonic");
             }
@@ -169,11 +167,8 @@ public class AsyncProfilerJob {
             }
 
             // append threads to be profiled, if necessary
-            if (this.threadDumper instanceof ThreadDumper.Specific) {
-                ThreadDumper.Specific threadDumper = (ThreadDumper.Specific) this.threadDumper;
-                for (Thread thread : threadDumper.getThreads()) {
-                    this.profiler.addThread(thread);
-                }
+            for (Thread thread : this.threadDumper.getAsyncProfilerThreads()) {
+                this.profiler.addThread(thread);
             }
 
         } catch (Exception e) {
@@ -246,14 +241,15 @@ public class AsyncProfilerJob {
                 continue;
             }
 
-            if (!this.threadDumper.isThreadIncluded(sample.tid, threadName)) {
+            long javaThreadId = reader.javaThreads.get((long) sample.tid);
+            if (!this.threadDumper.isThreadIncluded(javaThreadId, threadName)) {
                 continue;
             }
 
             long value = collector.measure(reader, sample);
 
             // parse the segment and give it to the data aggregator
-            ProfileSegment segment = ProfileSegment.parseSegment(reader, sample, threadName, value);
+            ProfileSegment segment = ProfileSegment.parseSegment(reader, sample, javaThreadId, threadName, value);
             dataAggregator.insertData(segment, this.window);
         }
     }

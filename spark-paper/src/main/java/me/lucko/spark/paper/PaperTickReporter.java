@@ -25,7 +25,12 @@ import me.lucko.spark.common.tick.TickReporter;
 import org.bukkit.event.Listener;
 
 public class PaperTickReporter extends AbstractTickReporter implements TickReporter, Listener {
-    private boolean open = false;
+    private final boolean multithreaded;
+    private volatile boolean open = false;
+
+    public PaperTickReporter(boolean multithreaded) {
+        this.multithreaded = multithreaded;
+    }
 
     @Override
     public void start() {
@@ -42,5 +47,10 @@ public class PaperTickReporter extends AbstractTickReporter implements TickRepor
         if (this.open) {
             super.onTick(duration);
         }
+    }
+
+    @Override
+    public boolean isMultithreaded() {
+        return this.multithreaded;
     }
 }

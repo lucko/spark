@@ -50,6 +50,17 @@ public interface TickReporter extends AutoCloseable {
      */
     void removeCallback(Callback runnable);
 
+    /**
+     * Gets if ticks run on multiple threads at the same time.
+     *
+     * <p>If so, callbacks are called from the thread which ran the tick.</p>
+     *
+     * @return if ticks are multithreaded
+     */
+    default boolean isMultithreaded() {
+        return false;
+    }
+
     interface Callback {
         void onTick(double duration);
     }

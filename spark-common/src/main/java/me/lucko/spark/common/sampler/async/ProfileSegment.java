@@ -37,6 +37,8 @@ public class ProfileSegment {
 
     /** The native thread id (does not correspond to Thread#getId) */
     private final int nativeThreadId;
+    /** The java thread id, or 0 if it isn't a java thread */
+    private final long javaThreadId;
     /** The name of the thread */
     private final String threadName;
     /** The stack trace for this segment */
@@ -48,8 +50,9 @@ public class ProfileSegment {
     /** The time at which this segment was recorded, as if it was produced by {@link System#nanoTime()} */
     private final long time;
 
-    private ProfileSegment(int nativeThreadId, String threadName, AsyncStackTraceElement[] stackTrace, long value, String threadState, long time) {
+    private ProfileSegment(int nativeThreadId, long javaThreadId, String threadName, AsyncStackTraceElement[] stackTrace, long value, String threadState, long time) {
         this.nativeThreadId = nativeThreadId;
+        this.javaThreadId = javaThreadId;
         this.threadName = threadName;
         this.stackTrace = stackTrace;
         this.value = value;
@@ -59,6 +62,10 @@ public class ProfileSegment {
 
     public int getNativeThreadId() {
         return this.nativeThreadId;
+    }
+
+    public long getJavaThreadId() {
+        return this.javaThreadId;
     }
 
     public String getThreadName() {
@@ -81,7 +88,7 @@ public class ProfileSegment {
         return this.time;
     }
 
-    public static ProfileSegment parseSegment(JfrReader reader, JfrReader.Event sample, String threadName, long value) {
+    public static ProfileSegment parseSegment(JfrReader reader, JfrReader.Event sample, long javaThreadId, String threadName, long value) {
         JfrReader.StackTrace stackTrace = reader.stackTraces.get(sample.stackTraceId);
         int len = stackTrace != null ? stackTrace.methods.length : 0;
 
@@ -97,7 +104,7 @@ public class ProfileSegment {
             threadState = threadStateLookup.getOrDefault(executionSample.threadState, UNKNOWN_THREAD_STATE);
         }
 
-        return new ProfileSegment(sample.tid, threadName, stack, value, threadState, sample.time);
+        return new ProfileSegment(sample.tid, javaThreadId, threadName, stack, value, threadState, sample.time);
     }
 
     private static AsyncStackTraceElement parseStackFrame(JfrReader reader, long methodId) {

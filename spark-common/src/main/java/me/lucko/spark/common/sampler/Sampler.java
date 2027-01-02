@@ -22,6 +22,7 @@ package me.lucko.spark.common.sampler;
 
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.command.sender.CommandSender;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
 import me.lucko.spark.common.sampler.java.MergeStrategy;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.ws.SamplerViewerSocket;
@@ -30,6 +31,7 @@ import me.lucko.spark.proto.SparkProtos.SocketChannelInfo;
 import me.lucko.spark.proto.SparkSamplerProtos.SamplerData;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -85,6 +87,14 @@ public interface Sampler {
     boolean isRunningInBackground();
 
     /**
+     * Gets the groupings which can be used to export the data collected by this sampler.
+     *
+     * @return the groupings, including the one chosen when the sampler was started
+     * @see ExportProps#sampleGrouping()
+     */
+    List<SampleGrouping> getSupportedSampleGroupings();
+
+    /**
      * Gets the sampler type.
      *
      * @return the sampler type
@@ -125,6 +135,7 @@ public interface Sampler {
     final class ExportProps {
         private CommandSender.Data creator;
         private String comment;
+        private SampleGrouping sampleGrouping;
         private MergeStrategy mergeStrategy;
         private Supplier<ClassSourceLookup> classSourceLookup;
         private SocketChannelInfo channelInfo;
@@ -138,6 +149,11 @@ public interface Sampler {
 
         public String comment() {
             return this.comment;
+        }
+
+        /** The grouping to use, or null for the one chosen when the sampler was started. */
+        public SampleGrouping sampleGrouping() {
+            return this.sampleGrouping;
         }
 
         public MergeStrategy mergeStrategy() {
@@ -159,6 +175,11 @@ public interface Sampler {
 
         public ExportProps comment(String comment) {
             this.comment = comment;
+            return this;
+        }
+
+        public ExportProps sampleGrouping(SampleGrouping sampleGrouping) {
+            this.sampleGrouping = sampleGrouping;
             return this;
         }
 

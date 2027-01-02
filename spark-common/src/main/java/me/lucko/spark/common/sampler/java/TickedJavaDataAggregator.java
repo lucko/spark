@@ -20,8 +20,9 @@
 
 package me.lucko.spark.common.sampler.java;
 
-import me.lucko.spark.common.sampler.ThreadGrouper;
 import me.lucko.spark.common.sampler.aggregator.DataAggregator;
+import me.lucko.spark.common.sampler.group.SampleGrouper;
+import me.lucko.spark.common.sampler.group.SampleGrouping;
 import me.lucko.spark.common.sampler.node.ThreadNode;
 import me.lucko.spark.common.sampler.window.WindowStatisticsCollector;
 import me.lucko.spark.common.tick.TickHook;
@@ -59,8 +60,8 @@ public class TickedJavaDataAggregator extends JavaDataAggregator {
     // guards currentData
     private final Object mutex = new Object();
 
-    public TickedJavaDataAggregator(ExecutorService workerPool, ThreadGrouper threadGrouper, int interval, boolean ignoreSleeping, TickHook tickHook, int tickLengthThreshold) {
-        super(workerPool, threadGrouper, interval, ignoreSleeping);
+    public TickedJavaDataAggregator(ExecutorService workerPool, SampleGrouper sampleGrouper, int interval, boolean ignoreSleeping, TickHook tickHook, int tickLengthThreshold) {
+        super(workerPool, sampleGrouper, interval, ignoreSleeping);
         this.tickHook = tickHook;
         this.tickLengthThreshold = TimeUnit.MILLISECONDS.toMicros(tickLengthThreshold);
         // 50 millis in a tick, plus 10 so we have a bit of room to go over
@@ -82,14 +83,14 @@ public class TickedJavaDataAggregator extends JavaDataAggregator {
 
         return SamplerMetadata.DataAggregator.newBuilder()
                 .setType(SamplerMetadata.DataAggregator.Type.TICKED)
-                .setThreadGrouper(this.threadGrouper.asProto())
+                .setThreadGrouper(this.sampleGrouper.asProto())
                 .setTickLengthThreshold(this.tickLengthThreshold)
                 .setNumberOfIncludedTicks(this.tickCounter.getTotalCountedTicks())
                 .build();
     }
 
     @Override
-    public void insertData(ThreadInfo threadInfo, int window) {
+    public void insertData(ThreadInfo threadInfo, long time, int window) {
         synchronized (this.mutex) {
             int tick = this.tickHook.getCurrentTick();
             if (this.currentTick != tick || this.currentData == null) {
@@ -98,7 +99,7 @@ public class TickedJavaDataAggregator extends JavaDataAggregator {
                 this.currentData = new TickList(this.expectedSize, window);
             }
 
-            this.currentData.addData(threadInfo);
+            this.currentData.addData(threadInfo, time);
         }
     }
 
@@ -122,17 +123,17 @@ public class TickedJavaDataAggregator extends JavaDataAggregator {
     }
 
     @Override
-    public List<ThreadNode> exportData() {
+    public List<ThreadNode> exportData(SampleGrouping grouping) {
         // push the current tick
         synchronized (this.mutex) {
             pushCurrentTick(Runnable::run);
         }
 
-        return super.exportData();
+        return super.exportData(grouping);
     }
 
     private final class TickList implements Runnable {
-        private final List<ThreadInfo> list;
+        private final List<Sample> list;
         private final int window;
 
         TickList(int expectedSize, int window) {
@@ -142,27 +143,33 @@ public class TickedJavaDataAggregator extends JavaDataAggregator {
 
         @Override
         public void run() {
-            for (ThreadInfo data : this.list) {
-                writeData(data, this.window);
+            for (Sample sample : this.list) {
+                writeData(sample.threadInfo, sample.time, this.window);
             }
-        }
-
-        public List<ThreadInfo> getList() {
-            return this.list;
         }
 
         public int sizeWithoutTrailingSleeping() {
             // find the last index at which the thread wasn't sleeping
             for (int i = this.list.size() - 1; i >= 0; i--) {
-                if (!isSleeping(this.list.get(i))) {
+                if (!isSleeping(this.list.get(i).threadInfo)) {
                     return i + 1; // add one to go from index to size
                 }
             }
             return 0;
         }
 
-        public void addData(ThreadInfo data) {
-            this.list.add(data);
+        public void addData(ThreadInfo data, long time) {
+            this.list.add(new Sample(data, time));
+        }
+    }
+
+    private static final class Sample {
+        private final ThreadInfo threadInfo;
+        private final long time;
+
+        Sample(ThreadInfo threadInfo, long time) {
+            this.threadInfo = threadInfo;
+            this.time = time;
         }
     }
 }

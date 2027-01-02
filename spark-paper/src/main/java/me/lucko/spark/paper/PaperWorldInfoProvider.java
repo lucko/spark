@@ -39,7 +39,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class PaperWorldInfoProvider implements WorldInfoProvider {
-    private final Server server;
+    protected final Server server;
 
     public PaperWorldInfoProvider(Server server) {
         this.server = server;
@@ -81,6 +81,7 @@ public class PaperWorldInfoProvider implements WorldInfoProvider {
         return data;
     }
 
+    @SuppressWarnings("removal")
     @Override
     public GameRulesResult pollGameRules() {
         GameRulesResult data = new GameRulesResult();
@@ -120,10 +121,10 @@ public class PaperWorldInfoProvider implements WorldInfoProvider {
                 .collect(Collectors.toList());
     }
 
-    static final class PaperChunkInfo extends AbstractChunkInfo<EntityType> {
+    public static final class PaperChunkInfo extends AbstractChunkInfo<EntityType> {
         private final CountMap<EntityType> entityCounts;
 
-        PaperChunkInfo(Chunk chunk) {
+        public PaperChunkInfo(Chunk chunk) {
             super(chunk.getX(), chunk.getZ());
 
             this.entityCounts = new CountMap.EnumKeyed<>(EntityType.class);

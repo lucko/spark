@@ -24,6 +24,7 @@ import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.SparkPlugin;
 import me.lucko.spark.common.command.sender.CommandSender;
 import me.lucko.spark.common.platform.PlatformInfo;
+import me.lucko.spark.common.sampler.group.SpanSource;
 import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.util.SparkScheduledThreadPoolExecutor;
 import me.lucko.spark.common.util.classfinder.ClassFinder;
@@ -105,6 +106,11 @@ public class TestSparkPlugin implements SparkPlugin, AutoCloseable {
     @Override
     public void log(Level level, String msg, Throwable throwable) {
         LOGGER.log(level, msg, throwable);
+    }
+
+    @Override
+    public SpanSource createSpanSource() {
+        return new TestSpanSource();
     }
 
     @Override

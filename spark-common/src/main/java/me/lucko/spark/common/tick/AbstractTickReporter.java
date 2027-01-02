@@ -27,6 +27,9 @@ public abstract class AbstractTickReporter implements TickReporter {
     private final Set<Callback> tasks = new CopyOnWriteArraySet<>();
 
     protected void onTick(double duration) {
+        if (this.tasks.isEmpty()) {
+            return; // avoid creating iterator if there are no tasks
+        }
         for (Callback r : this.tasks) {
             r.onTick(duration);
         }
