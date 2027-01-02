@@ -53,7 +53,7 @@ public enum StatisticFormatter {
             color = RED;
         }
 
-        return text((tps > gameTargetTps ? "*" : "") + Math.min(Math.round(tps * 100.0) / 100.0, gameTargetTps), color);
+        return text(Math.round(tps * 100.0) / 100.0, color);
     }
 
     public static TextComponent formatTickDurations(DoubleAverageInfo average, int gameMaxIdealDuration) {
