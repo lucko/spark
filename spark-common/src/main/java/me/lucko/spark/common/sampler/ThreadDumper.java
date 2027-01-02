@@ -28,6 +28,7 @@ import java.lang.management.ThreadMXBean;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,7 +37,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Uses the {@link ThreadMXBean} to generate {@link ThreadInfo} instances for the threads being
@@ -87,7 +87,7 @@ public interface ThreadDumper {
      * Creates a new {@link ThreadDumper} by parsing the given config setting.
      *
      * @param setting the config setting
-     * @return the thread dumper
+     * @return the thread dumper, or null to use the default
      */
     static ThreadDumper parseConfigSetting(String setting) {
         switch (setting) {
@@ -100,7 +100,7 @@ public interface ThreadDumper {
                         .map(String::trim)
                         .filter(name -> !name.isEmpty())
                         .collect(Collectors.toSet());
-                return threadNames.isEmpty() ? null : ThreadDumper.Wildcard.of(threadNames);
+                return threadNames.isEmpty() ? null : new ThreadDumper.Wildcard(threadNames);
         }
     }
 
@@ -161,38 +161,15 @@ public interface ThreadDumper {
      * Implementation of {@link ThreadDumper} that generates data for a specific thread.
      */
     final class Specific implements ThreadDumper {
-        private final long[] ids;
-        private Set<Thread> threads;
-        private Set<String> threadNamesLowerCase;
+        private final Thread thread;
 
         public Specific(Thread thread) {
-            this.ids = new long[]{thread.getId()};
-        }
-
-        public Set<Thread> getThreads() {
-            if (this.threads == null) {
-                this.threads = new ThreadFinder().getThreads()
-                        .filter(t -> Arrays.binarySearch(this.ids, t.getId()) >= 0)
-                        .collect(Collectors.toSet());
-            }
-            return this.threads;
-        }
-
-        public Set<String> getThreadNames() {
-            if (this.threadNamesLowerCase == null) {
-                this.threadNamesLowerCase = getThreads().stream()
-                        .map(t -> t.getName().toLowerCase())
-                        .collect(Collectors.toSet());
-            }
-            return this.threadNamesLowerCase;
+            this.thread = thread;
         }
 
         @Override
         public boolean isThreadIncluded(long threadId, String threadName) {
-            if (Arrays.binarySearch(this.ids, threadId) >= 0) {
-                return true;
-            }
-            return getThreadNames().contains(threadName.toLowerCase());
+            return threadId == this.thread.getId() || threadName.equalsIgnoreCase(this.thread.getName());
         }
 
         @Override
@@ -202,52 +179,37 @@ public interface ThreadDumper {
 
         @Override
         public Collection<Thread> getAsyncProfilerThreads() {
-            return getThreads();
+            return Collections.singleton(this.thread);
         }
 
         @Override
         public ThreadInfo[] dumpThreads(ThreadMXBean threadBean) {
-            return threadBean.getThreadInfo(this.ids, Integer.MAX_VALUE);
+            return new ThreadInfo[]{threadBean.getThreadInfo(this.thread.getId(), Integer.MAX_VALUE)};
         }
 
         @Override
         public SamplerMetadata.ThreadDumper getMetadata() {
             return SamplerMetadata.ThreadDumper.newBuilder()
                     .setType(SamplerMetadata.ThreadDumper.Type.SPECIFIC)
-                    .addAllIds(Arrays.stream(this.ids).boxed().collect(Collectors.toList()))
+                    .addIds(this.thread.getId())
                     .build();
         }
     }
 
     /**
-     * Implementation of {@link ThreadDumper} that generates data for a regex matched set of threads.
+     * Abstract implementation of {@link ThreadDumper} that generates data for threads with a matching name.
      */
-    class Regex implements ThreadDumper {
+    abstract class ByName implements ThreadDumper {
         private final ThreadFinder threadFinder = new ThreadFinder();
-        private final Collection<Pattern> namePatterns;
+
         // thread name -> included
         private final Map<String, Boolean> cache = new ConcurrentHashMap<>();
 
-        public Regex(Set<String> namePatterns) {
-            this(namePatterns.stream()
-                    .map(regex -> Pattern.compile(regex, Pattern.CASE_INSENSITIVE))
-                    .collect(Collectors.toList()));
-        }
-
-        private Regex(Collection<Pattern> namePatterns) {
-            this.namePatterns = namePatterns;
-        }
+        protected abstract boolean matches(String threadName);
 
         @Override
         public boolean isThreadIncluded(long threadId, String threadName) {
-            Boolean result = this.cache.get(threadName);
-            if (result != null) {
-                return result;
-            }
-
-            boolean included = this.namePatterns.stream().anyMatch(pattern -> pattern.matcher(threadName).matches());
-            this.cache.put(threadName, included);
-            return included;
+            return this.cache.computeIfAbsent(threadName, this::matches);
         }
 
         @Override
@@ -256,74 +218,65 @@ public interface ThreadDumper {
                     .filter(thread -> isThreadIncluded(thread.getId(), thread.getName()))
                     .mapToLong(Thread::getId)
                     .toArray();
+
             return Arrays.stream(threadBean.getThreadInfo(ids, Integer.MAX_VALUE))
                     .filter(Objects::nonNull) // threads which have since died
                     .toArray(ThreadInfo[]::new);
-        }
-
-        @Override
-        public SamplerMetadata.ThreadDumper getMetadata() {
-            return SamplerMetadata.ThreadDumper.newBuilder()
-                    .setType(SamplerMetadata.ThreadDumper.Type.REGEX)
-                    .addAllPatterns(this.namePatterns.stream().map(Pattern::pattern).collect(Collectors.toList()))
-                    .build();
         }
     }
 
     /**
      * Implementation of {@link ThreadDumper} that generates data for threads with the given names.
      *
-     * <p>Names can start and/or end with {@code *}, to match any prefix or suffix. Names without a
-     * {@code *} aren't case-sensitive when matching the threads which are already running.</p>
-     *
-     * <p>This is the same syntax as async-profiler's {@code ithread} option, so unlike {@link Regex} it
-     * can filter threads itself.</p>
+     * <p>Names can start and/or end with {@code *}, the same as async-profiler's {@code ithread} option.</p>
      */
-    final class Wildcard extends Regex {
+    final class Wildcard extends ByName {
         private final Set<String> names;
+        private final List<Pattern> patterns;
 
-        private Wildcard(Set<String> names) {
-            super(names.stream()
-                    .map(name -> Pattern.compile(toRegex(name), Pattern.DOTALL))
-                    .collect(Collectors.toList()));
-            this.names = names;
-        }
-
-        public static Wildcard of(Set<String> names) {
+        public Wildcard(Set<String> names) {
             if (names.isEmpty() || names.contains("")) {
                 throw new IllegalArgumentException("Empty thread name");
             }
-            return new Wildcard(matchCase(names));
+            this.names = matchCase(names);
+            this.patterns = this.names.stream().map(Wildcard::toPattern).collect(Collectors.toList());
         }
 
         /** Corrects the case of any names which belong to a running thread, as async-profiler is case-sensitive. */
         private static Set<String> matchCase(Set<String> names) {
-            Set<String> runningThreads = new ThreadFinder().getThreads()
-                    .map(Thread::getName)
-                    .collect(Collectors.toSet());
+            List<String> runningThreads = new ThreadFinder().getThreads().map(Thread::getName).collect(Collectors.toList());
 
-            return names.stream()
-                    .flatMap(name -> {
-                        List<String> matches = runningThreads.stream().filter(name::equalsIgnoreCase).collect(Collectors.toList());
-                        return matches.isEmpty() ? Stream.of(name) : matches.stream();
-                    })
-                    .collect(Collectors.toSet());
+            Set<String> result = new HashSet<>();
+            for (String name : names) {
+                List<String> matches = runningThreads.stream().filter(name::equalsIgnoreCase).collect(Collectors.toList());
+                if (matches.isEmpty()) {
+                    result.add(name);
+                } else {
+                    result.addAll(matches);
+                }
+            }
+            return result;
         }
 
-        private static String toRegex(String name) {
+        private static Pattern toPattern(String name) {
             boolean anyPrefix = name.startsWith("*");
             String text = anyPrefix ? name.substring(1) : name;
 
             boolean anySuffix = text.endsWith("*");
             text = anySuffix ? text.substring(0, text.length() - 1) : text;
 
-            return (anyPrefix ? ".*" : "") + Pattern.quote(text) + (anySuffix ? ".*" : "");
+            return Pattern.compile((anyPrefix ? ".*" : "") + Pattern.quote(text) + (anySuffix ? ".*" : ""), Pattern.DOTALL);
         }
 
         private static String toAsyncProfilerArgument(String name) {
-            // commas can't be escaped, so use a wildcard from there onwards
+            // a comma would start a new async-profiler argument, so use a wildcard from there onwards
             int comma = name.indexOf(',');
             return "ithread=" + (comma == -1 ? name : name.substring(0, comma) + "*");
+        }
+
+        @Override
+        protected boolean matches(String threadName) {
+            return this.patterns.stream().anyMatch(pattern -> pattern.matcher(threadName).matches());
         }
 
         @Override
@@ -336,6 +289,32 @@ public interface ThreadDumper {
             return SamplerMetadata.ThreadDumper.newBuilder()
                     .setType(SamplerMetadata.ThreadDumper.Type.WILDCARD)
                     .addAllPatterns(this.names)
+                    .build();
+        }
+    }
+
+    /**
+     * Implementation of {@link ThreadDumper} that generates data for a regex matched set of threads.
+     */
+    final class Regex extends ByName {
+        private final List<Pattern> patterns;
+
+        public Regex(Set<String> patterns) {
+            this.patterns = patterns.stream()
+                    .map(regex -> Pattern.compile(regex, Pattern.CASE_INSENSITIVE))
+                    .collect(Collectors.toList());
+        }
+
+        @Override
+        protected boolean matches(String threadName) {
+            return this.patterns.stream().anyMatch(pattern -> pattern.matcher(threadName).matches());
+        }
+
+        @Override
+        public SamplerMetadata.ThreadDumper getMetadata() {
+            return SamplerMetadata.ThreadDumper.newBuilder()
+                    .setType(SamplerMetadata.ThreadDumper.Type.REGEX)
+                    .addAllPatterns(this.patterns.stream().map(Pattern::pattern).collect(Collectors.toList()))
                     .build();
         }
     }

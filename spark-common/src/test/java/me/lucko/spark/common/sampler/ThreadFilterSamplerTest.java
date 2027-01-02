@@ -64,7 +64,7 @@ public class ThreadFilterSamplerTest {
             spin("Exact, Worker #2");
 
             Sampler sampler = new SamplerBuilder()
-                    .threadDumper(ThreadDumper.Wildcard.of(ImmutableSet.of("Wildcard Worker #*", "exact, worker #1")))
+                    .threadDumper(new ThreadDumper.Wildcard(ImmutableSet.of("Wildcard Worker #*", "exact, worker #1")))
                     .threadGrouper(ThreadGrouper.BY_NAME)
                     .samplingInterval(4)
                     .forceJavaSampler(samplerType == SamplerType.JAVA)

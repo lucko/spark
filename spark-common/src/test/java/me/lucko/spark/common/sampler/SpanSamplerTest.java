@@ -263,7 +263,7 @@ public class SpanSamplerTest {
     private static SamplerBuilder builder(SamplerType type) {
         return new SamplerBuilder()
                 .forceJavaSampler(type == SamplerType.JAVA)
-                .threadDumper(ThreadDumper.Wildcard.of(Collections.singleton("Tick Thread #*")))
+                .threadDumper(new ThreadDumper.Wildcard(Collections.singleton("Tick Thread #*")))
                 .threadGrouper(ThreadGrouper.BY_POOL)
                 .samplingInterval(1);
     }

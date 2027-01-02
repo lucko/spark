@@ -20,12 +20,12 @@
 
 package me.lucko.spark.common.sampler;
 
+import me.lucko.spark.proto.SparkSamplerProtos.SamplerMetadata;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.Collections;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -44,28 +44,13 @@ public class ThreadDumperTest {
 
     @Test
     public void testSpecific() {
-        Thread thread = new Thread(() -> {
-            try {
-                Thread.sleep(100_000);
-            } catch (InterruptedException e) {
-                // ignore
-            }
-        }, "test-thread-1");
-        thread.start();
-
+        Thread thread = new Thread(() -> {}, "test-thread-1");
         ThreadDumper.Specific specific = new ThreadDumper.Specific(thread);
 
         assertTrue(specific.isThreadIncluded(thread.getId(), "test-thread-1"));
-
-        Set<Thread> threads = specific.getThreads();
-        assertEquals(1, threads.size());
-        assertTrue(threads.contains(thread));
-
-        Set<String> threadNames = specific.getThreadNames();
-        assertEquals(1, threadNames.size());
-        assertTrue(threadNames.contains("test-thread-1"));
-
-        thread.interrupt();
+        assertTrue(specific.isThreadIncluded(0, "Test-Thread-1"));
+        assertFalse(specific.isThreadIncluded(0, "test-thread-2"));
+        assertEquals(Collections.singleton(thread), specific.getAsyncProfilerThreads());
     }
 
     @Test
@@ -74,10 +59,10 @@ public class ThreadDumperTest {
 
         assertTrue(regex.isThreadIncluded(1, "test-thread-1"));
         assertTrue(regex.isThreadIncluded(2, "test-thread-2"));
-        assertTrue(regex.isThreadIncluded(3, "test-thread-3"));
-        assertTrue(regex.isThreadIncluded(4, "test-thread-4"));
+        assertTrue(regex.isThreadIncluded(3, "Test-Thread-3"));
 
-        assertFalse(regex.isThreadIncluded(5, "other-thread"));
+        assertFalse(regex.isThreadIncluded(4, "other-thread"));
+        assertFalse(regex.isThreadIncluded(5, "a test-thread-5"));
     }
 
     @Test
@@ -101,40 +86,53 @@ public class ThreadDumperTest {
             "test-*, a test-1, false",
             // ends with
             "*-1, test-1, true",
+            "*-1, -1, true",
             "*-1, test-10, false",
             // contains
             "*st-*, test-1, true",
+            "*st-*, st-, true",
             "*st-*, other, false",
+            // everything
+            "*, anything, true",
+            "**, anything, true",
             // only the first and last characters are special
             "t*t-1, test-1, false",
             "t*t-1, t*t-1, true",
             "test.1, test-1, false",
-            "*, anything, true",
+            "a**, a*b, true",
+            "a**, ab, false",
+            "(test) [1]*, (test) [1] 2, true",
+            "a\\Eb*, a\\Ebc, true",
+            "key=value, key=value, true",
+            "test*, 'test\n1', true",
     })
     public void testWildcard(String pattern, String threadName, boolean expected) {
-        ThreadDumper.Wildcard wildcard = ThreadDumper.Wildcard.of(Collections.singleton(pattern));
+        ThreadDumper.Wildcard wildcard = new ThreadDumper.Wildcard(Collections.singleton(pattern));
         assertEquals(expected, wildcard.isThreadIncluded(1, threadName));
         assertEquals(Collections.singletonList("ithread=" + pattern), wildcard.getAsyncProfilerArguments());
     }
 
     @Test
     public void testWildcardInvalid() {
-        assertThrows(IllegalArgumentException.class, () -> ThreadDumper.Wildcard.of(Collections.emptySet()));
-        assertThrows(IllegalArgumentException.class, () -> ThreadDumper.Wildcard.of(Collections.singleton("")));
+        assertThrows(IllegalArgumentException.class, () -> new ThreadDumper.Wildcard(Collections.emptySet()));
+        assertThrows(IllegalArgumentException.class, () -> new ThreadDumper.Wildcard(Collections.singleton("")));
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "a,file=b | ithread=a*",
-            "*a,b* | ithread=*a*",
-            "a*,b | ithread=a**",
-            ",a | ithread=*",
+            "a,file=b | a,file=b | ithread=a*",
+            "*a,b* | xa,bc | ithread=*a*",
+            "a*,b | a*,b | ithread=a**",
+            ",a | ,a | ithread=*",
     })
-    public void testWildcardComma(String name, String argument) {
-        ThreadDumper.Wildcard wildcard = ThreadDumper.Wildcard.of(Collections.singleton(name));
+    public void testWildcardComma(String pattern, String threadName, String argument) {
+        ThreadDumper.Wildcard wildcard = new ThreadDumper.Wildcard(Collections.singleton(pattern));
         assertEquals(Collections.singletonList(argument), wildcard.getAsyncProfilerArguments());
-        assertTrue(wildcard.isThreadIncluded(1, name));
+        assertTrue(wildcard.isThreadIncluded(1, threadName));
+
+        // async-profiler includes more than it should, so the rest need to be excluded afterwards
         assertFalse(wildcard.isThreadIncluded(1, "a"));
+        assertFalse(wildcard.isThreadIncluded(1, "a,other"));
     }
 
     @Test
@@ -143,12 +141,23 @@ public class ThreadDumperTest {
         String originalName = thread.getName();
         thread.setName("Wildcard Case Test");
         try {
-            ThreadDumper.Wildcard wildcard = ThreadDumper.Wildcard.of(Collections.singleton("wildcard case TEST"));
+            ThreadDumper.Wildcard wildcard = new ThreadDumper.Wildcard(Collections.singleton("wildcard case TEST"));
             assertTrue(wildcard.isThreadIncluded(thread.getId(), "Wildcard Case Test"));
             assertEquals(Collections.singletonList("ithread=Wildcard Case Test"), wildcard.getAsyncProfilerArguments());
         } finally {
             thread.setName(originalName);
         }
+    }
+
+    @Test
+    public void testMetadata() {
+        SamplerMetadata.ThreadDumper wildcard = new ThreadDumper.Wildcard(Collections.singleton("test-*")).getMetadata();
+        assertEquals(SamplerMetadata.ThreadDumper.Type.WILDCARD, wildcard.getType());
+        assertEquals(Collections.singletonList("test-*"), wildcard.getPatternsList());
+
+        SamplerMetadata.ThreadDumper regex = new ThreadDumper.Regex(Collections.singleton("test-.*")).getMetadata();
+        assertEquals(SamplerMetadata.ThreadDumper.Type.REGEX, regex.getType());
+        assertEquals(Collections.singletonList("test-.*"), regex.getPatternsList());
     }
 
     @Test

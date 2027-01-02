@@ -238,7 +238,7 @@ public class SamplerModule implements CommandModule {
             if (arguments.boolFlag("regex")) {
                 threadDumper = new ThreadDumper.Regex(threads);
             } else {
-                threadDumper = ThreadDumper.Wildcard.of(threads);
+                threadDumper = new ThreadDumper.Wildcard(threads);
             }
         }
 

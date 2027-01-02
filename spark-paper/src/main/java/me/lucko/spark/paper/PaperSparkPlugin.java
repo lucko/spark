@@ -85,7 +85,7 @@ public class PaperSparkPlugin implements PaperSparkModule, SparkPlugin {
         this.tickHook = new PaperTickHook();
         this.tickReporter = new PaperTickReporter(this.regionized);
         this.gameThreadDumper = this.regionized
-                ? ThreadDumper.Wildcard.of(Set.of(regionThreadNamePrefix + "*"))
+                ? new ThreadDumper.Wildcard(Set.of(regionThreadNamePrefix + "*"))
                 : new ThreadDumper.Specific(Thread.currentThread());
 
         this.platform = new SparkPlatform(this);
